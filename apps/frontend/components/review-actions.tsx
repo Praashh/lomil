@@ -244,7 +244,7 @@ function CorrectionForm({
               aria-invalid={errors.correctedValue ? true : undefined}
               className={
                 inputMode === "date"
-                  ? "[color-scheme:light] dark:[color-scheme:dark]"
+                  ? "scheme-light dark:scheme-dark"
                   : undefined
               }
               required
