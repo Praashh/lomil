@@ -5,6 +5,7 @@
   "private": true,
   "scripts": {
     "dev": "bun run --watch src/server.ts",
+    "start": "bun run src/server.ts",
     "check-types": "tsc --noEmit"
   },
   "devDependencies": {
