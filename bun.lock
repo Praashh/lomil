@@ -98,23 +98,6 @@
         "typescript": "^5",
       },
     },
-    "packages/eslint-config": {
-      "name": "@repo/eslint-config",
-      "version": "0.0.0",
-      "devDependencies": {
-        "@babel/core": "8.0.1",
-        "@babel/eslint-parser": "8.0.1",
-        "@babel/preset-typescript": "8.0.1",
-        "@eslint/js": "10.0.1",
-        "@next/eslint-plugin-next": "16.3.4",
-        "eslint": "10.9.1",
-        "eslint-config-prettier": "10.1.8",
-        "eslint-plugin-only-warn": "1.2.1",
-        "eslint-plugin-react-hooks": "7.1.1",
-        "eslint-plugin-turbo": "2.10.12",
-        "globals": "17.12.0",
-      },
-    },
     "packages/queue": {
       "name": "@repo/queue",
       "dependencies": {
@@ -141,7 +124,24 @@
         "typescript": "^5",
       },
     },
-    "packages/typescript-config": {
+    "tooling/eslint-config": {
+      "name": "@repo/eslint-config",
+      "version": "0.0.0",
+      "devDependencies": {
+        "@babel/core": "8.0.1",
+        "@babel/eslint-parser": "8.0.1",
+        "@babel/preset-typescript": "8.0.1",
+        "@eslint/js": "10.0.1",
+        "@next/eslint-plugin-next": "16.3.4",
+        "eslint": "10.9.1",
+        "eslint-config-prettier": "10.1.8",
+        "eslint-plugin-only-warn": "1.2.1",
+        "eslint-plugin-react-hooks": "7.1.1",
+        "eslint-plugin-turbo": "2.10.12",
+        "globals": "17.12.0",
+      },
+    },
+    "tooling/typescript-config": {
       "name": "@repo/typescript-config",
       "version": "0.0.0",
     },
@@ -501,13 +501,13 @@
 
     "@repo/db": ["@repo/db@workspace:packages/db"],
 
-    "@repo/eslint-config": ["@repo/eslint-config@workspace:packages/eslint-config"],
+    "@repo/eslint-config": ["@repo/eslint-config@workspace:tooling/eslint-config"],
 
     "@repo/queue": ["@repo/queue@workspace:packages/queue"],
 
     "@repo/storage": ["@repo/storage@workspace:packages/storage"],
 
-    "@repo/typescript-config": ["@repo/typescript-config@workspace:packages/typescript-config"],
+    "@repo/typescript-config": ["@repo/typescript-config@workspace:tooling/typescript-config"],
 
     "@rolldown/binding-android-arm-eabi": ["@rolldown/binding-android-arm-eabi@1.2.16", "", { "os": "android", "cpu": "arm" }, "sha512-ia3DwAs0OsMGS7+IConptSiyk9pEXkOx/AbJ2n/lAGxH3QkWQus1t8d7gnAT38FCU2sQu8lUbeR6AiZFv4JxaA=="],
 

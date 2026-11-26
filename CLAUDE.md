@@ -16,7 +16,9 @@ apps/
   frontend/      Next.js 16 app (port 3000)
 packages/
   db/            Prisma ORM 8 (RC) + PostgreSQL
-  ui/            Shared React component library
+  queue/         BullMQ extraction queue
+  storage/       Supabase storage helper
+tooling/
   eslint-config/ Shared ESLint flat configs (base, next-js, react-internal)
   typescript-config/ Shared tsconfig bases (base, nextjs, react-library)
 ```
