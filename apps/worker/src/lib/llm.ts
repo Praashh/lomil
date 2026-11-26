@@ -1,5 +1,10 @@
 import { GoogleGenAI } from "@google/genai";
 import type { FieldDefinition } from "./fields";
+import { logger } from "./logger";
+import {
+  type ExtractedField,
+  toGeminiResponseJsonSchema,
+} from "@repo/schemas";
 
 const genai = new GoogleGenAI({
   apiKey: process.env["GEMINI_API_KEY"]!,
@@ -13,14 +18,6 @@ const DEFAULT_MODELS = [
 ] as const;
 
 const FALLBACK_STATUSES = new Set([404, 429, 503]);
-
-export type ExtractedField = {
-  fieldName: string;
-  value: string | null;
-  evidence: string | null;
-  isGap: boolean;
-  gapReason: string | null;
-};
 
 export type ExtractionResult = {
   fields: ExtractedField[];
@@ -74,19 +71,28 @@ export async function extractFields(
     ? [envModel, ...DEFAULT_MODELS.filter((m) => m !== envModel)]
     : [...DEFAULT_MODELS];
 
+  // Build a Gemini-compatible JSON Schema from the Zod schema
+  const fieldNames = fields.map((f) => f.name);
+  const responseJsonSchema = toGeminiResponseJsonSchema(fieldNames);
+
   let lastError: unknown;
   for (const model of models) {
     try {
+      logger.debug("Calling LLM for extraction", { model, fieldCount: fields.length });
+
       const response = await genai.models.generateContent({
         model,
         contents: prompt,
         config: {
           responseMimeType: "application/json",
+          responseJsonSchema,
         },
       });
 
       const rawResponse = response.text ?? "";
       const parsed = JSON.parse(rawResponse) as { fields: ExtractedField[] };
+
+      logger.info("LLM extraction succeeded", { model, fieldsReturned: parsed.fields.length });
 
       return {
         fields: parsed.fields,
@@ -101,7 +107,7 @@ export async function extractFields(
       if (status === undefined || !FALLBACK_STATUSES.has(status)) {
         throw err;
       }
-      console.warn(`Model ${model} failed with status ${status}, trying next fallback...`);
+      logger.warn("Model fallback", { model, status, reason: "retryable error" });
     }
   }
 

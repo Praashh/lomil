@@ -1,123 +1,130 @@
 import { Router } from "express";
 import { db } from "@repo/db";
+import { validate } from "../middleware/validate";
+import { logger } from "../lib/logger";
+import { valueIdParamSchema, reviewValueBodySchema, formatZodError } from "@repo/schemas";
 
 const router = Router();
 
 const ExtractedValue = db.orm.public.ExtractedValue;
 
 // Get a single extracted value with its review and carry-over source
-router.get("/:id", async (req, res, next) => {
-  try {
-    const id = req.params["id"] as string;
-    const value = await ExtractedValue
-      .include("review")
-      .include("carriedFrom", (cf) => cf.include("review"))
-      .where({ id })
-      .first();
+router.get(
+  "/:id",
+  validate(valueIdParamSchema, "params"),
+  async (req, res, next) => {
+    try {
+      const { id } = req.params as unknown as { id: string };
+      const value = await ExtractedValue
+        .include("review")
+        .include("carriedFrom", (cf) => cf.include("review"))
+        .where({ id })
+        .first();
 
-    if (!value) {
-      res.status(404).json({ error: "extracted value not found" });
-      return;
+      if (!value) {
+        res.status(404).json({ error: "extracted value not found" });
+        return;
+      }
+
+      res.json(value);
+    } catch (err) {
+      next(err);
     }
-
-    res.json(value);
-  } catch (err) {
-    next(err);
-  }
-});
+  },
+);
 
 // Approve or correct a value
-router.post("/:id/review", async (req, res, next) => {
-  try {
-    const id = req.params["id"] as string;
-    const { action, correctedValue, note } = req.body as {
-      action?: string;
-      correctedValue?: string;
-      note?: string;
-    };
+router.post(
+  "/:id/review",
+  validate(valueIdParamSchema, "params"),
+  async (req, res, next) => {
+    try {
+      const { id } = req.params as unknown as { id: string };
 
-    if (action !== "APPROVED" && action !== "CORRECTED") {
-      res.status(400).json({ error: "action must be APPROVED or CORRECTED" });
-      return;
-    }
-
-    const trimmedCorrection =
-      typeof correctedValue === "string" ? correctedValue.trim() : "";
-
-    if (action === "CORRECTED" && trimmedCorrection.length === 0) {
-      res.status(400).json({ error: "correctedValue required for CORRECTED action" });
-      return;
-    }
-
-    const trimmedNote =
-      typeof note === "string" && note.trim().length > 0 ? note.trim() : null;
-
-    const result = await db.transaction(async (tx) => {
-      const existingValue = await tx.orm.public.ExtractedValue.where({ id }).first();
-      if (!existingValue) {
-        return null;
+      // Validate request body
+      const bodyResult = reviewValueBodySchema.safeParse(req.body);
+      if (!bodyResult.success) {
+        const { message, issues } = formatZodError(bodyResult.error);
+        res.status(400).json({ error: message, issues });
+        return;
       }
+      const { action, correctedValue, note } = bodyResult.data;
 
-      const existingReview = await tx.orm.public.Review.where({ valueId: id }).first();
-      if (existingReview) {
-        await tx.orm.public.Review.where({ id: existingReview.id }).delete();
-      }
+      const result = await db.transaction(async (tx) => {
+        const existingValue = await tx.orm.public.ExtractedValue.where({ id }).first();
+        if (!existingValue) {
+          return null;
+        }
 
-      const review = await tx.orm.public.Review.create({
-        valueId: id,
-        action,
-        correctedValue: action === "CORRECTED" ? trimmedCorrection : null,
-        note: trimmedNote,
+        const existingReview = await tx.orm.public.Review.where({ valueId: id }).first();
+        if (existingReview) {
+          await tx.orm.public.Review.where({ id: existingReview.id }).delete();
+        }
+
+        const review = await tx.orm.public.Review.create({
+          valueId: id,
+          action,
+          correctedValue,
+          note,
+        });
+
+        const updatedValue = await tx.orm.public.ExtractedValue
+          .where({ id })
+          .update({ status: action });
+
+        return { review, value: updatedValue };
       });
 
-      const updatedValue = await tx.orm.public.ExtractedValue
-        .where({ id })
-        .update({ status: action });
+      if (!result) {
+        res.status(404).json({ error: "extracted value not found" });
+        return;
+      }
 
-      return { review, value: updatedValue };
-    });
+      logger.info("Value reviewed", { valueId: id, action });
 
-    if (!result) {
-      res.status(404).json({ error: "extracted value not found" });
-      return;
+      res.json(result);
+    } catch (err) {
+      next(err);
     }
-
-    res.json(result);
-  } catch (err) {
-    next(err);
-  }
-});
+  },
+);
 
 // Remove a review and reset the extracted value back to PENDING
-router.delete("/:id/review", async (req, res, next) => {
-  try {
-    const id = req.params["id"] as string;
+router.delete(
+  "/:id/review",
+  validate(valueIdParamSchema, "params"),
+  async (req, res, next) => {
+    try {
+      const { id } = req.params as unknown as { id: string };
 
-    const updatedValue = await db.transaction(async (tx) => {
-      const existingValue = await tx.orm.public.ExtractedValue.where({ id }).first();
-      if (!existingValue) {
-        return null;
+      const updatedValue = await db.transaction(async (tx) => {
+        const existingValue = await tx.orm.public.ExtractedValue.where({ id }).first();
+        if (!existingValue) {
+          return null;
+        }
+
+        const existingReview = await tx.orm.public.Review.where({ valueId: id }).first();
+        if (existingReview) {
+          await tx.orm.public.Review.where({ id: existingReview.id }).delete();
+        }
+
+        return tx.orm.public.ExtractedValue
+          .where({ id })
+          .update({ status: "PENDING" });
+      });
+
+      if (!updatedValue) {
+        res.status(404).json({ error: "extracted value not found" });
+        return;
       }
 
-      const existingReview = await tx.orm.public.Review.where({ valueId: id }).first();
-      if (existingReview) {
-        await tx.orm.public.Review.where({ id: existingReview.id }).delete();
-      }
+      logger.info("Review removed, value reset to PENDING", { valueId: id });
 
-      return tx.orm.public.ExtractedValue
-        .where({ id })
-        .update({ status: "PENDING" });
-    });
-
-    if (!updatedValue) {
-      res.status(404).json({ error: "extracted value not found" });
-      return;
+      res.json({ value: updatedValue });
+    } catch (err) {
+      next(err);
     }
-
-    res.json({ value: updatedValue });
-  } catch (err) {
-    next(err);
-  }
-});
+  },
+);
 
 export { router as valueRoutes };

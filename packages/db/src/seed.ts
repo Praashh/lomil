@@ -4,41 +4,45 @@ import { readFileSync } from "fs";
 import { resolve } from "path";
 import { uploadFile, buildDocumentStoragePath } from "@repo/storage";
 import { enqueueExtraction } from "@repo/queue";
+import { createLogger } from "@repo/logger";
+import { fixtureManifestSchema } from "@repo/schemas";
+
+const logger = createLogger("seed");
 
 const Document = db.orm.public.Document;
 const DocumentVersion = db.orm.public.DocumentVersion;
 
-type FixtureVersion = {
-  version: number;
-  file: string;
-  note?: string;
-};
-
-type FixtureDocument = {
-  id: string;
-  type: string;
-  title: string;
-  versions: FixtureVersion[];
-};
-
 async function seed() {
   const fixturesDir = resolve(import.meta.dirname, "../../../fixtures");
-  const manifest: FixtureDocument[] = JSON.parse(
+  const rawManifest = JSON.parse(
     readFileSync(resolve(fixturesDir, "documents.json"), "utf-8"),
   );
+
+  // Validate fixture manifest
+  const parsed = fixtureManifestSchema.safeParse(rawManifest);
+  if (!parsed.success) {
+    logger.error("Invalid fixture manifest", {
+      issues: parsed.error.issues.map((i) => ({
+        path: i.path.map(String).join("."),
+        message: i.message,
+      })),
+    });
+    throw new Error("Invalid fixture manifest — see logs");
+  }
+  const manifest = parsed.data;
 
   for (const doc of manifest) {
     // Check if document already exists (idempotent)
     const existing = await Document.where({ id: doc.id }).first();
     if (existing) {
-      console.log(`Skipping ${doc.id} — already exists`);
+      logger.info("Skipping — already exists", { docId: doc.id });
       continue;
     }
 
     // Seed only version 1
     const v1 = doc.versions.find((v) => v.version === 1);
     if (!v1) {
-      console.log(`Skipping ${doc.id} — no version 1`);
+      logger.info("Skipping — no version 1", { docId: doc.id });
       continue;
     }
 
@@ -54,7 +58,7 @@ async function seed() {
       // If file already exists in storage, continue
       const msg = err instanceof Error ? err.message : String(err);
       if (msg.includes("Duplicate") || msg.includes("already exists")) {
-        console.log(`File ${storagePath} already in storage, continuing...`);
+        logger.info("File already in storage, continuing", { storagePath });
       } else {
         throw err;
       }
@@ -63,7 +67,7 @@ async function seed() {
     // Create document + version in DB
     const created = await Document.create({
       id: doc.id,
-      type: doc.type.toUpperCase() as "INVOICE" | "LEASE" | "MARKET_REPORT",
+      type: doc.type,
       title: doc.title,
     });
 
@@ -77,15 +81,15 @@ async function seed() {
     // Queue extraction
     await enqueueExtraction(version.id);
 
-    console.log(`Seeded ${doc.id} v1 → queued for extraction`);
+    logger.info("Seeded document — queued for extraction", { docId: doc.id });
   }
 
-  console.log("Seed complete.");
+  logger.info("Seed complete.");
 }
 
 seed()
   .then(() => process.exit(0))
   .catch((err) => {
-    console.error("Seed failed:", err);
+    logger.error("Seed failed", { error: err instanceof Error ? err.message : String(err) });
     process.exit(1);
   });

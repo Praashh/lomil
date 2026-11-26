@@ -1,0 +1,8 @@
+node_modules
+.next
+.git
+.claude
+*.md
+!package.json
+.env*
+Docker

@@ -2,6 +2,8 @@ import "dotenv/config";
 import { createExtractionWorker, enqueueExtraction } from "@repo/queue";
 import { db } from "@repo/db";
 import { processExtraction } from "./lib/extract";
+import { logger } from "./lib/logger";
+import { env } from "./lib/env";
 
 const DocumentVersion = db.orm.public.DocumentVersion;
 
@@ -12,11 +14,11 @@ async function recoverStuckJobs() {
     .all();
 
   if (stuck.length === 0) {
-    console.log("No stuck jobs to recover.");
+    logger.info("No stuck jobs to recover.");
     return;
   }
 
-  console.log(`Recovering ${stuck.length} stuck job(s)...`);
+  logger.info(`Recovering ${stuck.length} stuck job(s)...`);
 
   // Reset EXTRACTING back to QUEUED before re-enqueuing
   for (const version of stuck) {
@@ -24,7 +26,7 @@ async function recoverStuckJobs() {
       await DocumentVersion.where({ id: version.id }).update({ status: "QUEUED" });
     }
     await enqueueExtraction(version.id);
-    console.log(`Re-queued version ${version.id} (was ${version.status})`);
+    logger.info("Re-queued stuck version", { versionId: version.id, previousStatus: version.status });
   }
 }
 
@@ -33,21 +35,21 @@ await recoverStuckJobs();
 
 const worker = createExtractionWorker(
   async (job) => {
-    console.log(`Processing extraction job ${job.id} for version ${job.data.versionId}`);
+    logger.info("Processing extraction job", { jobId: job.id, versionId: job.data.versionId });
     await processExtraction(job.data);
-    console.log(`Completed extraction job ${job.id}`);
+    logger.info("Completed extraction job", { jobId: job.id, versionId: job.data.versionId });
   },
   {
-    concurrency: 2,
+    concurrency: env.WORKER_CONCURRENCY,
   },
 );
 
 worker.on("failed", (job, err) => {
-  console.error(`Job ${job?.id} failed:`, err.message);
+  logger.error("Job failed", { jobId: job?.id, error: err.message });
 });
 
 worker.on("error", (err) => {
-  console.error("Worker error:", err);
+  logger.error("Worker error", { error: err.message });
 });
 
-console.log("Extraction worker started, waiting for jobs...");
+logger.info("Extraction worker started", { concurrency: env.WORKER_CONCURRENCY });

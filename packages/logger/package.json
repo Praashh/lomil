@@ -1,0 +1,22 @@
+{
+  "name": "@repo/logger",
+  "module": "src/index.ts",
+  "type": "module",
+  "private": true,
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "check-types": "tsc --noEmit"
+  },
+  "dependencies": {
+    "winston": "^3.19.0"
+  },
+  "devDependencies": {
+    "@types/bun": "latest",
+    "@types/node": "^26.6.11"
+  },
+  "peerDependencies": {
+    "typescript": "^5"
+  }
+}

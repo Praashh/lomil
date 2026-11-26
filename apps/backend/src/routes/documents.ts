@@ -4,6 +4,15 @@ import crypto from "crypto";
 import { db } from "@repo/db";
 import { buildDocumentStoragePath, uploadFile } from "@repo/storage";
 import { enqueueExtraction } from "@repo/queue";
+import { validate } from "../middleware/validate";
+import { logger } from "../lib/logger";
+import {
+  createDocumentBodySchema,
+  documentIdParamSchema,
+  documentProgressQuerySchema,
+  uploadedPdfFileSchema,
+  formatZodError,
+} from "@repo/schemas";
 
 const router = Router();
 const upload = multer({ storage: multer.memoryStorage() });
@@ -28,19 +37,25 @@ router.get("/", async (_req, res, next) => {
 // Upload a PDF
 router.post("/", upload.single("file"), async (req, res, next) => {
   try {
-    const file = req.file;
-    if (!file) {
-      res.status(400).json({ error: "file is required" });
+    // Validate uploaded file
+    const fileResult = uploadedPdfFileSchema.safeParse(req.file);
+    if (!fileResult.success) {
+      const { message } = formatZodError(fileResult.error);
+      res.status(400).json({ error: message });
       return;
     }
+    const file = fileResult.data;
 
-    const { type, title } = req.body as { type: string; title: string };
-    if (!type || !title) {
-      res.status(400).json({ error: "type and title are required" });
+    // Validate body fields
+    const bodyResult = createDocumentBodySchema.safeParse(req.body);
+    if (!bodyResult.success) {
+      const { message, issues } = formatZodError(bodyResult.error);
+      res.status(400).json({ error: message, issues });
       return;
     }
+    const { type, title, id: providedId } = bodyResult.data;
 
-    const docId = req.body.id ?? crypto.randomUUID();
+    const docId = providedId ?? crypto.randomUUID();
     const storagePath = buildDocumentStoragePath(docId, 1, file.originalname);
 
     await uploadFile(file.buffer, storagePath);
@@ -48,7 +63,7 @@ router.post("/", upload.single("file"), async (req, res, next) => {
     const { doc, version } = await db.transaction(async (tx) => {
       const doc = await tx.orm.public.Document.create({
         id: docId,
-        type: type.toUpperCase() as "INVOICE" | "LEASE" | "MARKET_REPORT",
+        type,
         title,
       });
 
@@ -64,6 +79,12 @@ router.post("/", upload.single("file"), async (req, res, next) => {
 
     await enqueueExtraction(version.id);
 
+    logger.info("Document created and extraction queued", {
+      documentId: doc.id,
+      versionId: version.id,
+      type,
+    });
+
     res.status(201).json({ document: doc, version });
   } catch (err) {
     next(err);
@@ -71,129 +92,146 @@ router.post("/", upload.single("file"), async (req, res, next) => {
 });
 
 // Doc metadata + status + extracted values
-router.get("/:id", async (req, res, next) => {
-  try {
-    const doc = await Document
-      .include("versions", (v) =>
-        v.include("values", (val) => val.include("review"))
-          .orderBy((dv) => dv.version.desc())
-      )
-      .where({ id: req.params["id"] as string })
-      .first();
-
-    if (!doc) {
-      res.status(404).json({ error: "document not found" });
-      return;
-    }
-
-    res.json(doc);
-  } catch (err) {
-    next(err);
-  }
-});
-
-// Upload revised PDF for existing doc
-router.post("/:id/versions", upload.single("file"), async (req, res, next) => {
-  try {
-    const file = req.file;
-    if (!file) {
-      res.status(400).json({ error: "file is required" });
-      return;
-    }
-
-    const docId = req.params["id"] as string;
-    const doc = await Document.where({ id: docId }).first();
-    if (!doc) {
-      res.status(404).json({ error: "document not found" });
-      return;
-    }
-
-    // Get the latest version number
-    const latest = await DocumentVersion
-      .where({ documentId: doc.id })
-      .orderBy((dv) => dv.version.desc())
-      .first();
-
-    const nextVersion = (latest?.version ?? 0) + 1;
-    const storagePath = buildDocumentStoragePath(doc.id, nextVersion, file.originalname);
-
-    await uploadFile(file.buffer, storagePath);
-
-    const version = await DocumentVersion.create({
-      documentId: doc.id,
-      version: nextVersion,
-      filePath: storagePath,
-      status: "QUEUED",
-    });
-
-    await enqueueExtraction(version.id);
-
-    res.status(201).json({ document: doc, version });
-  } catch (err) {
-    next(err);
-  }
-});
-
-// Counts: pending/approved/corrected/carried-over (defaults to latest version)
-router.get("/:id/progress", async (req, res, next) => {
-  try {
-    const doc = await Document
-      .where({ id: req.params["id"] as string })
-      .first();
-
-    if (!doc) {
-      res.status(404).json({ error: "document not found" });
-      return;
-    }
-
-    const rawVersion = req.query["version"];
-    let targetVersion;
-
-    if (typeof rawVersion === "string" && rawVersion.trim().length > 0) {
-      const parsedVersion = Number(rawVersion);
-      if (!Number.isInteger(parsedVersion) || parsedVersion < 1) {
-        res.status(400).json({ error: "version must be a positive integer" });
-        return;
-      }
-
-      targetVersion = await DocumentVersion
-        .include("values")
-        .where({ documentId: doc.id, version: parsedVersion })
+router.get(
+  "/:id",
+  validate(documentIdParamSchema, "params"),
+  async (req, res, next) => {
+    try {
+      const { id } = req.params as unknown as { id: string };
+      const doc = await Document
+        .include("versions", (v) =>
+          v.include("values", (val) => val.include("review"))
+            .orderBy((dv) => dv.version.desc())
+        )
+        .where({ id })
         .first();
 
-      if (!targetVersion) {
-        res.status(404).json({ error: "document version not found" });
+      if (!doc) {
+        res.status(404).json({ error: "document not found" });
         return;
       }
-    } else {
-      targetVersion = await DocumentVersion
-        .include("values")
+
+      res.json(doc);
+    } catch (err) {
+      next(err);
+    }
+  },
+);
+
+// Upload revised PDF for existing doc
+router.post(
+  "/:id/versions",
+  upload.single("file"),
+  validate(documentIdParamSchema, "params"),
+  async (req, res, next) => {
+    try {
+      // Validate uploaded file
+      const fileResult = uploadedPdfFileSchema.safeParse(req.file);
+      if (!fileResult.success) {
+        const { message } = formatZodError(fileResult.error);
+        res.status(400).json({ error: message });
+        return;
+      }
+      const file = fileResult.data;
+
+      const { id: docId } = req.params as unknown as { id: string };
+      const doc = await Document.where({ id: docId }).first();
+      if (!doc) {
+        res.status(404).json({ error: "document not found" });
+        return;
+      }
+
+      // Get the latest version number
+      const latest = await DocumentVersion
         .where({ documentId: doc.id })
         .orderBy((dv) => dv.version.desc())
         .first();
+
+      const nextVersion = (latest?.version ?? 0) + 1;
+      const storagePath = buildDocumentStoragePath(doc.id, nextVersion, file.originalname);
+
+      await uploadFile(file.buffer, storagePath);
+
+      const version = await DocumentVersion.create({
+        documentId: doc.id,
+        version: nextVersion,
+        filePath: storagePath,
+        status: "QUEUED",
+      });
+
+      await enqueueExtraction(version.id);
+
+      logger.info("New version uploaded and extraction queued", {
+        documentId: doc.id,
+        versionId: version.id,
+        version: nextVersion,
+      });
+
+      res.status(201).json({ document: doc, version });
+    } catch (err) {
+      next(err);
     }
+  },
+);
 
-    const values = targetVersion?.values ?? [];
+// Counts: pending/approved/corrected/carried-over (defaults to latest version)
+router.get(
+  "/:id/progress",
+  validate(documentIdParamSchema, "params"),
+  validate(documentProgressQuerySchema, "query"),
+  async (req, res, next) => {
+    try {
+      const { id } = req.params as unknown as { id: string };
+      const { version: requestedVersion } = req.query as unknown as { version?: number };
 
-    const progress = {
-      pending: 0,
-      approved: 0,
-      corrected: 0,
-      carried_over: 0,
-      total: values.length,
-    };
-
-    for (const v of values) {
-      const key = v.status.toLowerCase() as keyof typeof progress;
-      if (key in progress && key !== "total") {
-        (progress[key] as number)++;
+      const doc = await Document.where({ id }).first();
+      if (!doc) {
+        res.status(404).json({ error: "document not found" });
+        return;
       }
-    }
 
-    res.json(progress);
-  } catch (err) {
-    next(err);
-  }
-});
+      let targetVersion;
+
+      if (requestedVersion !== undefined) {
+        targetVersion = await DocumentVersion
+          .include("values")
+          .where({ documentId: doc.id, version: requestedVersion })
+          .first();
+
+        if (!targetVersion) {
+          res.status(404).json({ error: "document version not found" });
+          return;
+        }
+      } else {
+        targetVersion = await DocumentVersion
+          .include("values")
+          .where({ documentId: doc.id })
+          .orderBy((dv) => dv.version.desc())
+          .first();
+      }
+
+      const values = targetVersion?.values ?? [];
+
+      const progress = {
+        pending: 0,
+        approved: 0,
+        corrected: 0,
+        carried_over: 0,
+        total: values.length,
+      };
+
+      for (const v of values) {
+        const key = v.status.toLowerCase() as keyof typeof progress;
+        if (key in progress && key !== "total") {
+          (progress[key] as number)++;
+        }
+      }
+
+      res.json(progress);
+    } catch (err) {
+      next(err);
+    }
+  },
+);
 
 export { router as documentRoutes };

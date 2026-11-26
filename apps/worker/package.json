@@ -19,7 +19,9 @@
   "dependencies": {
     "@google/genai": "^3.6.1",
     "@repo/db": "workspace:*",
+    "@repo/logger": "workspace:*",
     "@repo/queue": "workspace:*",
+    "@repo/schemas": "workspace:*",
     "@repo/storage": "workspace:*",
     "dotenv": "^18.0.10",
     "ioredis": "^6.1.0",

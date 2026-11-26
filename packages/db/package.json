@@ -17,7 +17,9 @@
   },
   "dependencies": {
     "@prisma/orm-postgres": "^8.0.0-rc.25",
+    "@repo/logger": "workspace:*",
     "@repo/queue": "workspace:*",
+    "@repo/schemas": "workspace:*",
     "@repo/storage": "workspace:*",
     "dotenv": "^18.0.10",
     "pg": "^8.23.1"

@@ -3,17 +3,22 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Controller, useForm, useWatch } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { deleteReview, reviewValue, type ExtractedValue } from "@/lib/api";
+import { correctionFormSchema } from "@repo/schemas";
 import { Check, Pencil, RotateCcw, X } from "lucide-react";
+import type { z } from "zod";
 
 type ReviewActionsProps = {
   value: ExtractedValue;
   onReviewed?: () => void | Promise<void>;
 };
+
+type CorrectionFormValues = z.infer<typeof correctionFormSchema>;
 
 function getErrorMessage(err: unknown, fallback: string): string {
   return err instanceof Error ? err.message : fallback;
@@ -135,11 +140,6 @@ function CarriedOverNotice({ onOverride }: { onOverride: () => void }) {
   );
 }
 
-type CorrectionFormValues = {
-  correctedValue: string;
-  note: string;
-};
-
 function CorrectionForm({
   value,
   loading,
@@ -171,6 +171,7 @@ function CorrectionForm({
     setValue,
     formState: { errors, isSubmitting },
   } = useForm<CorrectionFormValues>({
+    resolver: zodResolver(correctionFormSchema),
     defaultValues: {
       correctedValue:
         isDateField && !hasNonDateInitialText
@@ -228,10 +229,6 @@ function CorrectionForm({
         <Controller
           control={control}
           name="correctedValue"
-          rules={{
-            validate: (v) =>
-              v.trim().length > 0 || "Corrected value is required",
-          }}
           render={({ field }) => (
             <Input
               id={`correct-${value.id}`}

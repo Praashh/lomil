@@ -1,10 +1,15 @@
 import { PDFParse } from "pdf-parse";
 import { db } from "@repo/db";
-import type { ExtractionJobData } from "@repo/queue";
 import { downloadFile } from "@repo/storage";
 import { extractFields } from "./llm";
 import { FIELDS_BY_TYPE } from "./fields";
-import type { ExtractedField } from "./llm";
+import { logger } from "./logger";
+import {
+  extractionJobDataSchema,
+  llmExtractionResponseSchema,
+  type ExtractedField,
+  type ExtractionJobData,
+} from "@repo/schemas";
 
 const DocumentVersion = db.orm.public.DocumentVersion;
 const ExtractedValue = db.orm.public.ExtractedValue;
@@ -18,6 +23,10 @@ function validateEvidence(field: ExtractedField, parsedText: string): ExtractedF
 
   if (!normalizedText.includes(normalizedEvidence)) {
     // Hallucination detected — convert to gap
+    logger.warn("Hallucination detected: evidence quote not found in document text", {
+      fieldName: field.fieldName,
+      originalValue: field.value,
+    });
     return {
       ...field,
       value: null,
@@ -31,13 +40,21 @@ function validateEvidence(field: ExtractedField, parsedText: string): ExtractedF
 }
 
 export async function processExtraction(data: ExtractionJobData): Promise<void> {
-  const { versionId } = data;
+  // Validate job data
+  const parsed = extractionJobDataSchema.safeParse(data);
+  if (!parsed.success) {
+    throw new Error(`Invalid extraction job data: ${parsed.error.issues.map((i) => i.message).join(", ")}`);
+  }
+  const { versionId } = parsed.data;
 
   const version = await DocumentVersion.where({ id: versionId }).first();
   if (!version) throw new Error(`Version ${versionId} not found`);
 
   // Skip if already extracted (idempotency)
-  if (version.status === "EXTRACTED") return;
+  if (version.status === "EXTRACTED") {
+    logger.info("Version already extracted, skipping", { versionId });
+    return;
+  }
 
   await DocumentVersion.where({ id: versionId }).update({ status: "EXTRACTING" });
 
@@ -57,6 +74,19 @@ export async function processExtraction(data: ExtractionJobData): Promise<void> 
     if (!fields) throw new Error(`No field definitions for type: ${doc.type}`);
 
     const extraction = await extractFields(parsedText, fields);
+
+    // Validate the LLM extraction response with Zod
+    const validationResult = llmExtractionResponseSchema.safeParse(extraction);
+    if (!validationResult.success) {
+      logger.warn("LLM extraction response validation warnings", {
+        versionId,
+        issues: validationResult.error.issues.map((i) => ({
+          path: i.path.map(String).join("."),
+          message: i.message,
+        })),
+      });
+      // Continue with original data — the extraction may still be usable
+    }
 
     await DocumentVersion.where({ id: versionId }).update({
       llmPrompt: extraction.prompt,
@@ -119,6 +149,10 @@ export async function processExtraction(data: ExtractionJobData): Promise<void> 
               ? `${prev.review.note} (carried over)`
               : "Carried over from previous version",
           });
+          logger.debug("Review carried over", {
+            fieldName: field.fieldName,
+            valueId: createdValue.id,
+          });
         }
       }
 
@@ -126,12 +160,18 @@ export async function processExtraction(data: ExtractionJobData): Promise<void> 
         .where({ id: versionId })
         .update({ status: "EXTRACTED" });
     });
+
+    logger.info("Extraction completed successfully", {
+      versionId,
+      fieldsExtracted: extraction.fields.length,
+    });
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     await DocumentVersion.where({ id: versionId }).update({
       status: "FAILED",
       errorMessage: message,
     });
+    logger.error("Extraction failed", { versionId, error: message });
     throw err;
   }
 }

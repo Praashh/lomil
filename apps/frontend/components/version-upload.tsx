@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -13,16 +14,16 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { uploadVersion, type DocumentVersion } from "@/lib/api";
+import { uploadVersionFormSchema } from "@repo/schemas";
 import { Upload } from "lucide-react";
+import type { z } from "zod";
 
 type VersionUploadProps = {
   documentId: string;
   onUploaded?: (version: DocumentVersion) => void;
 };
 
-type VersionUploadFormValues = {
-  file: FileList | undefined;
-};
+type VersionUploadFormValues = z.infer<typeof uploadVersionFormSchema>;
 
 function VersionUploadForm({
   documentId,
@@ -39,6 +40,7 @@ function VersionUploadForm({
     reset,
     formState: { errors, isSubmitting, isValid },
   } = useForm<VersionUploadFormValues>({
+    resolver: zodResolver(uploadVersionFormSchema),
     defaultValues: {
       file: undefined,
     },
@@ -46,7 +48,7 @@ function VersionUploadForm({
   });
 
   async function onSubmit(values: VersionUploadFormValues) {
-    const selectedFile = values.file?.[0];
+    const selectedFile = (values.file as unknown as FileList)?.[0];
     if (!selectedFile) return;
 
     setSubmitError(null);
@@ -68,10 +70,7 @@ function VersionUploadForm({
           type="file"
           accept=".pdf"
           aria-invalid={errors.file ? true : undefined}
-          {...register("file", {
-            validate: (files) =>
-              (files?.length ?? 0) > 0 || "PDF file is required",
-          })}
+          {...register("file")}
           required
         />
         {errors.file?.message && (

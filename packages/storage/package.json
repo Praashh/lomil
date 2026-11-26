@@ -10,6 +10,7 @@
     "check-types": "tsc --noEmit"
   },
   "dependencies": {
+    "@repo/schemas": "workspace:*",
     "@supabase/supabase-js": "^2.119.2"
   },
   "devDependencies": {

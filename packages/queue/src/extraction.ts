@@ -6,12 +6,9 @@ import {
   type WorkerOptions,
 } from "bullmq";
 import { getRedisConnection } from "./connection";
+import type { ExtractionJobData } from "@repo/schemas";
 
 export const EXTRACTION_QUEUE_NAME = "extraction";
-
-export type ExtractionJobData = {
-  versionId: string;
-};
 
 let extractionQueueInstance: Queue<ExtractionJobData> | undefined;
 
@@ -60,4 +57,4 @@ export function createExtractionWorker(
   );
 }
 
-export type { Job, Worker, WorkerOptions };
+export type { ExtractionJobData, Job, Worker, WorkerOptions };

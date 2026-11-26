@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Controller, useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -21,17 +22,15 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { uploadDocument, type Document, type DocumentType } from "@/lib/api";
+import { uploadDocumentFormSchema } from "@repo/schemas";
 import { Upload } from "lucide-react";
+import type { z } from "zod";
 
 type UploadDialogProps = {
   onUploaded?: (document: Document) => void;
 };
 
-type UploadFormValues = {
-  title: string;
-  type: DocumentType;
-  file: FileList | undefined;
-};
+type UploadFormValues = z.infer<typeof uploadDocumentFormSchema>;
 
 function UploadDocumentForm({
   onSuccess,
@@ -47,6 +46,7 @@ function UploadDocumentForm({
     reset,
     formState: { errors, isSubmitting, isValid },
   } = useForm<UploadFormValues>({
+    resolver: zodResolver(uploadDocumentFormSchema),
     defaultValues: {
       title: "",
       type: "INVOICE",
@@ -56,7 +56,7 @@ function UploadDocumentForm({
   });
 
   async function onSubmit(values: UploadFormValues) {
-    const selectedFile = values.file?.[0];
+    const selectedFile = (values.file as unknown as FileList)?.[0];
     const trimmedTitle = values.title.trim();
     if (!selectedFile || !trimmedTitle) return;
 
@@ -87,10 +87,7 @@ function UploadDocumentForm({
           id="title"
           placeholder="e.g. Invoice #1234"
           aria-invalid={errors.title ? true : undefined}
-          {...register("title", {
-            required: "Title is required",
-            validate: (v) => v.trim().length > 0 || "Title is required",
-          })}
+          {...register("title")}
           required
         />
         {errors.title?.message && (
@@ -128,10 +125,7 @@ function UploadDocumentForm({
           type="file"
           accept=".pdf"
           aria-invalid={errors.file ? true : undefined}
-          {...register("file", {
-            validate: (files) =>
-              (files?.length ?? 0) > 0 || "PDF file is required",
-          })}
+          {...register("file")}
           required
         />
         {errors.file?.message && (
