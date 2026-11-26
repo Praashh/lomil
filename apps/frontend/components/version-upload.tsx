@@ -1,7 +1,8 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { useForm } from "react-hook-form";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -19,45 +20,90 @@ type VersionUploadProps = {
   onUploaded?: (version: DocumentVersion) => void;
 };
 
-export function VersionUpload({ documentId, onUploaded }: VersionUploadProps) {
-  const router = useRouter();
-  const fileInputRef = useRef<HTMLInputElement>(null);
-  const [open, setOpen] = useState(false);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [file, setFile] = useState<File | null>(null);
+type VersionUploadFormValues = {
+  file: FileList | undefined;
+};
 
-  function handleOpenChange(nextOpen: boolean) {
-    setOpen(nextOpen);
-    if (!nextOpen) {
-      setError(null);
-    }
-  }
+function VersionUploadForm({
+  documentId,
+  onSuccess,
+}: {
+  documentId: string;
+  onSuccess: (version: DocumentVersion) => void;
+}) {
+  const [submitError, setSubmitError] = useState<string | null>(null);
 
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    if (!file) return;
+  const {
+    register,
+    handleSubmit,
+    reset,
+    formState: { errors, isSubmitting, isValid },
+  } = useForm<VersionUploadFormValues>({
+    defaultValues: {
+      file: undefined,
+    },
+    mode: "onChange",
+  });
 
-    setLoading(true);
-    setError(null);
+  async function onSubmit(values: VersionUploadFormValues) {
+    const selectedFile = values.file?.[0];
+    if (!selectedFile) return;
+
+    setSubmitError(null);
     try {
-      const { version } = await uploadVersion(documentId, file);
-      onUploaded?.({ ...version, values: version.values ?? [] });
-      setOpen(false);
-      setFile(null);
-      if (fileInputRef.current) {
-        fileInputRef.current.value = "";
-      }
-      router.refresh();
+      const { version } = await uploadVersion(documentId, selectedFile);
+      onSuccess({ ...version, values: version.values ?? [] });
+      reset();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to upload version");
-    } finally {
-      setLoading(false);
+      setSubmitError(
+        err instanceof Error ? err.message : "Failed to upload version",
+      );
     }
   }
 
   return (
-    <Dialog open={open} onOpenChange={handleOpenChange}>
+    <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
+      <div className="space-y-1">
+        <Input
+          type="file"
+          accept=".pdf"
+          aria-invalid={errors.file ? true : undefined}
+          {...register("file", {
+            validate: (files) =>
+              (files?.length ?? 0) > 0 || "PDF file is required",
+          })}
+          required
+        />
+        {errors.file?.message && (
+          <p className="text-xs text-destructive">{errors.file.message}</p>
+        )}
+      </div>
+      {submitError && (
+        <p className="text-sm text-destructive">{submitError}</p>
+      )}
+      <Button
+        type="submit"
+        disabled={isSubmitting || !isValid}
+        className="w-full"
+      >
+        {isSubmitting ? "Uploading..." : "Upload"}
+      </Button>
+    </form>
+  );
+}
+
+export function VersionUpload({ documentId, onUploaded }: VersionUploadProps) {
+  const router = useRouter();
+  const [open, setOpen] = useState(false);
+
+  function handleSuccess(version: DocumentVersion) {
+    onUploaded?.(version);
+    setOpen(false);
+    router.refresh();
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger render={<Button variant="outline" size="sm" />}>
         <Upload className="size-3" data-icon="inline-start" />
         Upload New Version
@@ -66,19 +112,7 @@ export function VersionUpload({ documentId, onUploaded }: VersionUploadProps) {
         <DialogHeader>
           <DialogTitle>Upload New Version</DialogTitle>
         </DialogHeader>
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <Input
-            ref={fileInputRef}
-            type="file"
-            accept=".pdf"
-            onChange={(e) => setFile(e.target.files?.[0] ?? null)}
-            required
-          />
-          {error && <p className="text-sm text-destructive">{error}</p>}
-          <Button type="submit" disabled={loading || !file} className="w-full">
-            {loading ? "Uploading..." : "Upload"}
-          </Button>
-        </form>
+        <VersionUploadForm documentId={documentId} onSuccess={handleSuccess} />
       </DialogContent>
     </Dialog>
   );

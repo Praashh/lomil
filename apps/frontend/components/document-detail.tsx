@@ -479,7 +479,7 @@ function ValuesSection({
   isCurrentVersionPending: boolean;
   previousValueByField: Map<string, ExtractedValue>;
   previousVersionNumber: number | undefined;
-  onReviewed: () => void;
+  onReviewed: () => void | Promise<void>;
 }) {
   if (isCurrentVersionPending && valuesCount === 0) {
     return <ValuesGridSkeleton />;
@@ -580,7 +580,7 @@ export function DocumentDetail({ id }: { id: string }) {
         isCurrentVersionPending={view.isCurrentVersionPending}
         previousValueByField={view.previousValueByField}
         previousVersionNumber={view.previousVersion?.version}
-        onReviewed={() => void refreshDetail()}
+        onReviewed={refreshDetail}
       />
     </div>
   );

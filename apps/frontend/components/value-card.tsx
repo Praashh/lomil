@@ -126,7 +126,7 @@ type ValueCardProps = {
   value: ExtractedValue;
   previousValue?: ExtractedValue;
   previousVersionNumber?: number;
-  onReviewed?: () => void;
+  onReviewed?: () => void | Promise<void>;
 };
 
 export function ValueCard({

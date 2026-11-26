@@ -1,7 +1,8 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { Controller, useForm } from "react-hook-form";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -26,79 +27,89 @@ type UploadDialogProps = {
   onUploaded?: (document: Document) => void;
 };
 
-export function UploadDialog({ onUploaded }: UploadDialogProps) {
-  const router = useRouter();
-  const fileInputRef = useRef<HTMLInputElement>(null);
-  const [open, setOpen] = useState(false);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [title, setTitle] = useState("");
-  const [type, setType] = useState<DocumentType>("INVOICE");
-  const [file, setFile] = useState<File | null>(null);
+type UploadFormValues = {
+  title: string;
+  type: DocumentType;
+  file: FileList | undefined;
+};
 
-  function resetForm() {
-    setTitle("");
-    setFile(null);
-    setError(null);
-    if (fileInputRef.current) {
-      fileInputRef.current.value = "";
-    }
-  }
+function UploadDocumentForm({
+  onSuccess,
+}: {
+  onSuccess: (document: Document) => void;
+}) {
+  const [submitError, setSubmitError] = useState<string | null>(null);
 
-  function handleOpenChange(nextOpen: boolean) {
-    setOpen(nextOpen);
-    if (!nextOpen) {
-      setError(null);
-    }
-  }
+  const {
+    register,
+    control,
+    handleSubmit,
+    reset,
+    formState: { errors, isSubmitting, isValid },
+  } = useForm<UploadFormValues>({
+    defaultValues: {
+      title: "",
+      type: "INVOICE",
+      file: undefined,
+    },
+    mode: "onChange",
+  });
 
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    if (!file || !title) return;
+  async function onSubmit(values: UploadFormValues) {
+    const selectedFile = values.file?.[0];
+    const trimmedTitle = values.title.trim();
+    if (!selectedFile || !trimmedTitle) return;
 
-    setLoading(true);
-    setError(null);
+    setSubmitError(null);
     try {
-      const { document, version } = await uploadDocument(file, title, type);
-      onUploaded?.({
+      const { document, version } = await uploadDocument(
+        selectedFile,
+        trimmedTitle,
+        values.type,
+      );
+      onSuccess({
         ...document,
         versions: [{ ...version, values: version.values ?? [] }],
       });
-      setOpen(false);
-      resetForm();
-      router.refresh();
+      reset();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to upload document");
-    } finally {
-      setLoading(false);
+      setSubmitError(
+        err instanceof Error ? err.message : "Failed to upload document",
+      );
     }
   }
 
   return (
-    <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogTrigger render={<Button />}>
-        <Upload className="size-4" data-icon="inline-start" />
-        Upload Document
-      </DialogTrigger>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>Upload Document</DialogTitle>
-        </DialogHeader>
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div className="space-y-2">
-            <Label htmlFor="title">Title</Label>
-            <Input
-              id="title"
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              placeholder="e.g. Invoice #1234"
-              required
-            />
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor="type">Document Type</Label>
-            <Select value={type} onValueChange={(v) => setType(v as DocumentType)}>
-              <SelectTrigger>
+    <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
+      <div className="space-y-2">
+        <Label htmlFor="title">Title</Label>
+        <Input
+          id="title"
+          placeholder="e.g. Invoice #1234"
+          aria-invalid={errors.title ? true : undefined}
+          {...register("title", {
+            required: "Title is required",
+            validate: (v) => v.trim().length > 0 || "Title is required",
+          })}
+          required
+        />
+        {errors.title?.message && (
+          <p className="text-xs text-destructive">{errors.title.message}</p>
+        )}
+      </div>
+      <div className="space-y-2">
+        <Label htmlFor="type">Document Type</Label>
+        <Controller
+          control={control}
+          name="type"
+          render={({ field }) => (
+            <Select
+              value={field.value}
+              onValueChange={(v) => {
+                if (v) field.onChange(v as DocumentType);
+              }}
+            >
+              <SelectTrigger id="type" onBlur={field.onBlur}>
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -107,23 +118,61 @@ export function UploadDialog({ onUploaded }: UploadDialogProps) {
                 <SelectItem value="MARKET_REPORT">Market Report</SelectItem>
               </SelectContent>
             </Select>
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor="file">PDF File</Label>
-            <Input
-              ref={fileInputRef}
-              id="file"
-              type="file"
-              accept=".pdf"
-              onChange={(e) => setFile(e.target.files?.[0] ?? null)}
-              required
-            />
-          </div>
-          {error && <p className="text-sm text-destructive">{error}</p>}
-          <Button type="submit" disabled={loading || !file || !title} className="w-full">
-            {loading ? "Uploading..." : "Upload"}
-          </Button>
-        </form>
+          )}
+        />
+      </div>
+      <div className="space-y-2">
+        <Label htmlFor="file">PDF File</Label>
+        <Input
+          id="file"
+          type="file"
+          accept=".pdf"
+          aria-invalid={errors.file ? true : undefined}
+          {...register("file", {
+            validate: (files) =>
+              (files?.length ?? 0) > 0 || "PDF file is required",
+          })}
+          required
+        />
+        {errors.file?.message && (
+          <p className="text-xs text-destructive">{errors.file.message}</p>
+        )}
+      </div>
+      {submitError && (
+        <p className="text-sm text-destructive">{submitError}</p>
+      )}
+      <Button
+        type="submit"
+        disabled={isSubmitting || !isValid}
+        className="w-full"
+      >
+        {isSubmitting ? "Uploading..." : "Upload"}
+      </Button>
+    </form>
+  );
+}
+
+export function UploadDialog({ onUploaded }: UploadDialogProps) {
+  const router = useRouter();
+  const [open, setOpen] = useState(false);
+
+  function handleSuccess(created: Document) {
+    onUploaded?.(created);
+    setOpen(false);
+    router.refresh();
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger render={<Button />}>
+        <Upload className="size-4" data-icon="inline-start" />
+        Upload Document
+      </DialogTrigger>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Upload Document</DialogTitle>
+        </DialogHeader>
+        <UploadDocumentForm onSuccess={handleSuccess} />
       </DialogContent>
     </Dialog>
   );
