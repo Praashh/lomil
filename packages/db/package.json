@@ -1,0 +1,32 @@
+{
+  "name": "@repo/db",
+  "module": "index.ts",
+  "type": "module",
+  "private": true,
+  "devDependencies": {
+    "@prisma/cli-engine": "^0.10.4",
+    "@types/bun": "latest",
+    "@types/node": "^26.6.11",
+    "prisma": "^8.0.0-rc.35"
+  },
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "peerDependencies": {
+    "typescript": "^5"
+  },
+  "dependencies": {
+    "@prisma/orm-postgres": "^8.0.0-rc.25",
+    "dotenv": "^18.0.10",
+    "pg": "^8.23.1"
+  },
+  "scripts": {
+    "contract:emit": "prisma contract emit",
+    "migration:plan": "prisma migration plan",
+    "migration:status": "prisma migration status",
+    "db:migrate": "prisma db migrate",
+    "db:deploy": "prisma db migrate --no-advance-ref",
+    "db:verify": "prisma db verify",
+    "check-types": "tsc --noEmit"
+  }
+}
