@@ -1,0 +1,123 @@
+const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3001";
+
+export type DocumentType = "INVOICE" | "LEASE" | "MARKET_REPORT";
+export type ExtractionStatus = "QUEUED" | "EXTRACTING" | "EXTRACTED" | "FAILED";
+export type ValueStatus = "PENDING" | "APPROVED" | "CORRECTED" | "CARRIED_OVER";
+export type ReviewAction = "APPROVED" | "CORRECTED";
+
+export type Review = {
+  id: string;
+  valueId: string;
+  action: ReviewAction;
+  correctedValue: string | null;
+  note: string | null;
+  createdAt: string;
+};
+
+export type ExtractedValue = {
+  id: string;
+  versionId: string;
+  fieldName: string;
+  value: string | null;
+  evidence: string | null;
+  isGap: boolean;
+  gapReason: string | null;
+  status: ValueStatus;
+  carriedFromId: string | null;
+  createdAt: string;
+  review: Review | null;
+};
+
+export type DocumentVersion = {
+  id: string;
+  documentId: string;
+  version: number;
+  filePath: string;
+  parsedText: string | null;
+  status: ExtractionStatus;
+  errorMessage: string | null;
+  createdAt: string;
+  values: ExtractedValue[];
+};
+
+export type Document = {
+  id: string;
+  type: DocumentType;
+  title: string;
+  createdAt: string;
+  versions: DocumentVersion[];
+};
+
+export type Progress = {
+  pending: number;
+  approved: number;
+  corrected: number;
+  carried_over: number;
+  total: number;
+};
+
+export async function fetchDocuments(): Promise<Document[]> {
+  const res = await fetch(`${API_URL}/documents`, { cache: "no-store" });
+  if (!res.ok) throw new Error("Failed to fetch documents");
+  return res.json();
+}
+
+export async function fetchDocument(id: string): Promise<Document> {
+  const res = await fetch(`${API_URL}/documents/${id}`, { cache: "no-store" });
+  if (!res.ok) throw new Error("Failed to fetch document");
+  return res.json();
+}
+
+export async function fetchProgress(id: string): Promise<Progress> {
+  const res = await fetch(`${API_URL}/documents/${id}/progress`, { cache: "no-store" });
+  if (!res.ok) throw new Error("Failed to fetch progress");
+  return res.json();
+}
+
+export async function uploadDocument(
+  file: File,
+  title: string,
+  type: DocumentType,
+): Promise<{ document: Document; version: DocumentVersion }> {
+  const form = new FormData();
+  form.append("file", file);
+  form.append("title", title);
+  form.append("type", type);
+
+  const res = await fetch(`${API_URL}/documents`, {
+    method: "POST",
+    body: form,
+  });
+  if (!res.ok) throw new Error("Failed to upload document");
+  return res.json();
+}
+
+export async function uploadVersion(
+  documentId: string,
+  file: File,
+): Promise<{ document: Document; version: DocumentVersion }> {
+  const form = new FormData();
+  form.append("file", file);
+
+  const res = await fetch(`${API_URL}/documents/${documentId}/versions`, {
+    method: "POST",
+    body: form,
+  });
+  if (!res.ok) throw new Error("Failed to upload version");
+  return res.json();
+}
+
+export async function reviewValue(
+  valueId: string,
+  action: ReviewAction,
+  correctedValue?: string,
+  note?: string,
+): Promise<Review> {
+  const res = await fetch(`${API_URL}/values/${valueId}/review`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ action, correctedValue, note }),
+  });
+  if (!res.ok) throw new Error("Failed to review value");
+  return res.json();
+}

@@ -1,12 +1,9 @@
-import Image, { type ImageProps } from "next/image";
-import { Button } from "@/components/ui/button";
-import styles from "./page.module.css";
-
+import { DocumentsView } from "@/components/documents-view";
 
 export default function Home() {
   return (
-    <div className={styles.page}>
-      <Button>ShadCN Button</Button>
-    </div>
+    <main className="mx-auto max-w-6xl px-4 py-8">
+      <DocumentsView />
+    </main>
   );
 }

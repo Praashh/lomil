@@ -11,7 +11,21 @@ const upload = multer({ storage: multer.memoryStorage() });
 const Document = db.orm.public.Document;
 const DocumentVersion = db.orm.public.DocumentVersion;
 
-//  Upload a PDF
+// List all documents
+router.get("/", async (_req, res, next) => {
+  try {
+    const docs = await Document
+      .include("versions", (v) =>
+        v.orderBy((dv) => dv.version.desc())
+      )
+      .all();
+    res.json(docs);
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Upload a PDF
 router.post("/", upload.single("file"), async (req, res, next) => {
   try {
     const file = req.file;
