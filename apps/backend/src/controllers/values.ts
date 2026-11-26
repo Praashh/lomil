@@ -7,7 +7,7 @@ const ExtractedValue = db.orm.public.ExtractedValue;
 
 export async function getValue(req: Request, res: Response, next: NextFunction) {
   try {
-    const { id } = req.params as unknown as { id: string };
+    const { id } = (res.locals.validatedParams ?? req.params) as { id: string };
     const value = await ExtractedValue
       .include("review")
       .include("carriedFrom", (cf) => cf.include("review"))
@@ -27,7 +27,7 @@ export async function getValue(req: Request, res: Response, next: NextFunction) 
 
 export async function reviewValue(req: Request, res: Response, next: NextFunction) {
   try {
-    const { id } = req.params as unknown as { id: string };
+    const { id } = (res.locals.validatedParams ?? req.params) as { id: string };
 
     // Validate request body
     const bodyResult = reviewValueBodySchema.safeParse(req.body);
@@ -78,7 +78,7 @@ export async function reviewValue(req: Request, res: Response, next: NextFunctio
 
 export async function deleteReview(req: Request, res: Response, next: NextFunction) {
   try {
-    const { id } = req.params as unknown as { id: string };
+    const { id } = (res.locals.validatedParams ?? req.params) as { id: string };
 
     const updatedValue = await db.transaction(async (tx) => {
       const existingValue = await tx.orm.public.ExtractedValue.where({ id }).first();

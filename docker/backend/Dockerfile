@@ -26,6 +26,7 @@ COPY packages/storage/ ./packages/storage/
 COPY packages/logger/ ./packages/logger/
 COPY packages/schemas/ ./packages/schemas/
 COPY tooling/ ./tooling/
+COPY fixtures/ ./fixtures/
 
 EXPOSE 3001
 CMD ["bun", "run", "apps/backend/src/server.ts"]

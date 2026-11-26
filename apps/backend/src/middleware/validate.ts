@@ -15,8 +15,14 @@ export function validate<T extends z.ZodType>(
       res.status(400).json({ error: message, issues });
       return;
     }
-    // Replace the raw value with the parsed (and potentially transformed) value
-    (req as unknown as Record<string, unknown>)[target] = result.data;
+    // Store parsed data — req.query is frozen in Express 5, so use res.locals
+    if (target === "query") {
+      res.locals.validatedQuery = result.data;
+    } else if (target === "params") {
+      res.locals.validatedParams = result.data;
+    } else {
+      (req as unknown as Record<string, unknown>)[target] = result.data;
+    }
     next();
   };
 }

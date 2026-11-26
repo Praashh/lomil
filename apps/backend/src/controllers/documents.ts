@@ -84,7 +84,7 @@ export async function createDocument(req: Request, res: Response, next: NextFunc
 
 export async function getDocument(req: Request, res: Response, next: NextFunction) {
   try {
-    const { id } = req.params as unknown as { id: string };
+    const { id } = (res.locals.validatedParams ?? req.params) as { id: string };
     const doc = await Document
       .include("versions", (v) =>
         v.include("values", (val) => val.include("review"))
@@ -115,7 +115,7 @@ export async function createVersion(req: Request, res: Response, next: NextFunct
     }
     const file = fileResult.data;
 
-    const { id: docId } = req.params as unknown as { id: string };
+    const { id: docId } = (res.locals.validatedParams ?? req.params) as { id: string };
     const doc = await Document.where({ id: docId }).first();
     if (!doc) {
       res.status(404).json({ error: "document not found" });
@@ -156,8 +156,8 @@ export async function createVersion(req: Request, res: Response, next: NextFunct
 
 export async function getProgress(req: Request, res: Response, next: NextFunction) {
   try {
-    const { id } = req.params as unknown as { id: string };
-    const { version: requestedVersion } = req.query as unknown as { version?: number };
+    const { id } = (res.locals.validatedParams ?? req.params) as { id: string };
+    const { version: requestedVersion } = (res.locals.validatedQuery ?? req.query) as { version?: number };
 
     const doc = await Document.where({ id }).first();
     if (!doc) {
