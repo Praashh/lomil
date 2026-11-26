@@ -2,7 +2,8 @@ import { Router } from "express";
 import multer from "multer";
 import crypto from "crypto";
 import { db } from "@repo/db";
-import { uploadFile } from "../lib/supabase";
+import { buildDocumentStoragePath, uploadFile } from "@repo/storage";
+import { enqueueExtraction } from "@repo/queue";
 
 const router = Router();
 const upload = multer({ storage: multer.memoryStorage() });
@@ -26,7 +27,7 @@ router.post("/", upload.single("file"), async (req, res, next) => {
     }
 
     const docId = req.body.id ?? crypto.randomUUID();
-    const storagePath = `${docId}/v1/${file.originalname}`;
+    const storagePath = buildDocumentStoragePath(docId, 1, file.originalname);
 
     await uploadFile(file.buffer, storagePath);
 
@@ -47,7 +48,7 @@ router.post("/", upload.single("file"), async (req, res, next) => {
       return { doc, version };
     });
 
-    // TODO: queue extraction job via BullMQ
+    await enqueueExtraction(version.id);
 
     res.status(201).json({ document: doc, version });
   } catch (err) {
@@ -100,7 +101,7 @@ router.post("/:id/versions", upload.single("file"), async (req, res, next) => {
       .first();
 
     const nextVersion = (latest?.version ?? 0) + 1;
-    const storagePath = `${doc.id}/v${nextVersion}/${file.originalname}`;
+    const storagePath = buildDocumentStoragePath(doc.id, nextVersion, file.originalname);
 
     await uploadFile(file.buffer, storagePath);
 
@@ -111,7 +112,7 @@ router.post("/:id/versions", upload.single("file"), async (req, res, next) => {
       status: "QUEUED",
     });
 
-    // TODO: queue extraction job via BullMQ
+    await enqueueExtraction(version.id);
 
     res.status(201).json({ document: doc, version });
   } catch (err) {
