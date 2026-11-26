@@ -63,68 +63,69 @@ export async function processExtraction(data: ExtractionJobData): Promise<void> 
       llmResponse: extraction.rawResponse,
     });
 
-    const previousVersion = await DocumentVersion
+    const allVersions = await DocumentVersion
       .where({ documentId: version.documentId })
       .orderBy((dv) => dv.version.desc())
-      .first();
+      .all();
+    const previousVersion = allVersions.find(
+      (dv) => dv.version < version.version && dv.status === "EXTRACTED",
+    );
 
-    let previousValues: Map<string, { id: string; evidence: string | null; status: string }> | null = null;
-    if (previousVersion && previousVersion.id !== versionId) {
-      const prevVals = await ExtractedValue
-        .include("review")
-        .where({ versionId: previousVersion.id })
-        .all();
-      previousValues = new Map(
-        prevVals.map((v) => [v.fieldName, { id: v.id, evidence: v.evidence, status: v.status }]),
-      );
-    }
+    const previousValues = new Map(
+      previousVersion
+        ? (
+            await ExtractedValue
+              .include("review")
+              .where({ versionId: previousVersion.id })
+              .all()
+          ).map((v) => [v.fieldName, v] as const)
+        : [],
+    );
 
-    for (const rawField of extraction.fields) {
-      const field = validateEvidence(rawField, parsedText);
-      const prev = previousValues?.get(field.fieldName);
+    await db.transaction(async (tx) => {
+      for (const rawField of extraction.fields) {
+        const field = validateEvidence(rawField, parsedText);
+        const prev = previousValues.get(field.fieldName);
 
-      const evidenceUnchanged = prev?.evidence != null
-        && field.evidence != null
-        && prev.evidence.replace(/\s+/g, " ").toLowerCase() === field.evidence.replace(/\s+/g, " ").toLowerCase();
+        const evidenceUnchanged =
+          prev?.evidence != null &&
+          field.evidence != null &&
+          prev.evidence.replace(/\s+/g, " ").toLowerCase() ===
+            field.evidence.replace(/\s+/g, " ").toLowerCase();
 
-      const wasReviewed = prev?.status === "APPROVED" || prev?.status === "CORRECTED" || prev?.status === "CARRIED_OVER";
-      const shouldCarryOver = evidenceUnchanged && wasReviewed;
+        const wasReviewed =
+          prev?.status === "APPROVED" ||
+          prev?.status === "CORRECTED" ||
+          prev?.status === "CARRIED_OVER";
+        const shouldCarryOver = evidenceUnchanged && wasReviewed;
 
-      await ExtractedValue.create({
-        versionId,
-        fieldName: field.fieldName,
-        value: field.value,
-        evidence: field.evidence,
-        isGap: field.isGap,
-        gapReason: field.gapReason,
-        status: shouldCarryOver ? "CARRIED_OVER" : "PENDING",
-        carriedFromId: shouldCarryOver ? prev!.id : null,
-      });
+        const createdValue = await tx.orm.public.ExtractedValue.create({
+          versionId,
+          fieldName: field.fieldName,
+          value: field.value,
+          evidence: field.evidence,
+          isGap: field.isGap,
+          gapReason: field.gapReason,
+          status: shouldCarryOver ? "CARRIED_OVER" : "PENDING",
+          carriedFromId: shouldCarryOver ? prev!.id : null,
+        });
 
-      if (shouldCarryOver && prev) {
-        const prevValue = await ExtractedValue
-          .include("review")
-          .where({ id: prev.id })
-          .first();
-
-        if (prevValue?.review) {
-          const newValue = await ExtractedValue
-            .where({ versionId, fieldName: field.fieldName })
-            .first();
-
-          if (newValue) {
-            await db.orm.public.Review.create({
-              valueId: newValue.id,
-              action: prevValue.review.action,
-              correctedValue: prevValue.review.correctedValue,
-              note: `Carried over from previous version`,
-            });
-          }
+        if (shouldCarryOver && prev?.review) {
+          await tx.orm.public.Review.create({
+            valueId: createdValue.id,
+            action: prev.review.action,
+            correctedValue: prev.review.correctedValue,
+            note: prev.review.note
+              ? `${prev.review.note} (carried over)`
+              : "Carried over from previous version",
+          });
         }
       }
-    }
 
-    await DocumentVersion.where({ id: versionId }).update({ status: "EXTRACTED" });
+      await tx.orm.public.DocumentVersion
+        .where({ id: versionId })
+        .update({ status: "EXTRACTED" });
+    });
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     await DocumentVersion.where({ id: versionId }).update({

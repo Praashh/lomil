@@ -56,21 +56,32 @@ export type Progress = {
   total: number;
 };
 
+async function parseErrorMessage(res: Response, fallback: string): Promise<string> {
+  try {
+    const body = (await res.json()) as { error?: string };
+    if (body.error) return body.error;
+  } catch {
+    // Ignore non-JSON error bodies
+  }
+  return fallback;
+}
+
 export async function fetchDocuments(): Promise<Document[]> {
   const res = await fetch(`${API_URL}/documents`, { cache: "no-store" });
-  if (!res.ok) throw new Error("Failed to fetch documents");
+  if (!res.ok) throw new Error(await parseErrorMessage(res, "Failed to fetch documents"));
   return res.json();
 }
 
 export async function fetchDocument(id: string): Promise<Document> {
   const res = await fetch(`${API_URL}/documents/${id}`, { cache: "no-store" });
-  if (!res.ok) throw new Error("Failed to fetch document");
+  if (!res.ok) throw new Error(await parseErrorMessage(res, "Failed to fetch document"));
   return res.json();
 }
 
-export async function fetchProgress(id: string): Promise<Progress> {
-  const res = await fetch(`${API_URL}/documents/${id}/progress`, { cache: "no-store" });
-  if (!res.ok) throw new Error("Failed to fetch progress");
+export async function fetchProgress(id: string, version?: number): Promise<Progress> {
+  const query = version !== undefined ? `?version=${version}` : "";
+  const res = await fetch(`${API_URL}/documents/${id}/progress${query}`, { cache: "no-store" });
+  if (!res.ok) throw new Error(await parseErrorMessage(res, "Failed to fetch progress"));
   return res.json();
 }
 
@@ -88,7 +99,7 @@ export async function uploadDocument(
     method: "POST",
     body: form,
   });
-  if (!res.ok) throw new Error("Failed to upload document");
+  if (!res.ok) throw new Error(await parseErrorMessage(res, "Failed to upload document"));
   return res.json();
 }
 
@@ -103,7 +114,7 @@ export async function uploadVersion(
     method: "POST",
     body: form,
   });
-  if (!res.ok) throw new Error("Failed to upload version");
+  if (!res.ok) throw new Error(await parseErrorMessage(res, "Failed to upload version"));
   return res.json();
 }
 
@@ -112,12 +123,22 @@ export async function reviewValue(
   action: ReviewAction,
   correctedValue?: string,
   note?: string,
-): Promise<Review> {
+): Promise<{ review: Review; value: ExtractedValue }> {
   const res = await fetch(`${API_URL}/values/${valueId}/review`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ action, correctedValue, note }),
   });
-  if (!res.ok) throw new Error("Failed to review value");
+  if (!res.ok) throw new Error(await parseErrorMessage(res, "Failed to review value"));
+  return res.json();
+}
+
+export async function deleteReview(
+  valueId: string,
+): Promise<{ value: ExtractedValue }> {
+  const res = await fetch(`${API_URL}/values/${valueId}/review`, {
+    method: "DELETE",
+  });
+  if (!res.ok) throw new Error(await parseErrorMessage(res, "Failed to reset review"));
   return res.json();
 }

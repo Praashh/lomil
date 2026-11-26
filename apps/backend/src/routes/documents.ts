@@ -134,7 +134,7 @@ router.post("/:id/versions", upload.single("file"), async (req, res, next) => {
   }
 });
 
-// Counts: pending/approved/corrected/carried-over
+// Counts: pending/approved/corrected/carried-over (defaults to latest version)
 router.get("/:id/progress", async (req, res, next) => {
   try {
     const doc = await Document
@@ -146,14 +146,34 @@ router.get("/:id/progress", async (req, res, next) => {
       return;
     }
 
-    // Get latest version
-    const latestVersion = await DocumentVersion
-      .include("values")
-      .where({ documentId: doc.id })
-      .orderBy((dv) => dv.version.desc())
-      .first();
+    const rawVersion = req.query["version"];
+    let targetVersion;
 
-    const values = latestVersion?.values ?? [];
+    if (typeof rawVersion === "string" && rawVersion.trim().length > 0) {
+      const parsedVersion = Number(rawVersion);
+      if (!Number.isInteger(parsedVersion) || parsedVersion < 1) {
+        res.status(400).json({ error: "version must be a positive integer" });
+        return;
+      }
+
+      targetVersion = await DocumentVersion
+        .include("values")
+        .where({ documentId: doc.id, version: parsedVersion })
+        .first();
+
+      if (!targetVersion) {
+        res.status(404).json({ error: "document version not found" });
+        return;
+      }
+    } else {
+      targetVersion = await DocumentVersion
+        .include("values")
+        .where({ documentId: doc.id })
+        .orderBy((dv) => dv.version.desc())
+        .first();
+    }
+
+    const values = targetVersion?.values ?? [];
 
     const progress = {
       pending: 0,
