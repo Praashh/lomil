@@ -1,21 +1,97 @@
 // use prisma-8
 
-model User {
-  id        Int                @id @default(autoincrement())
-  email     String             @unique
-  username  String?
-  name      String?
-  posts     Post[]
-  createdAt DateTime           @default(now()) @onCreate(now())
-  updatedAt temporal.UpdatedAt
+model Document {
+  id        String   @id
+  type      DocumentType
+  title     String
+  createdAt DateTime           @default(now()) @map("created_at")
+  updatedAt temporal.UpdatedAt @map("updated_at")
+
+  versions DocumentVersion[]
+
+  @@map("documents")
 }
 
-model Post {
-  id        Int                @id @default(autoincrement())
-  title     String
-  content   String?
-  author    User               @relation(fields: [authorId], references: [id])
-  authorId  Int
-  createdAt DateTime           @default(now()) @onCreate(now())
-  updatedAt temporal.UpdatedAt
+model DocumentVersion {
+  id           String             @id @onCreate(uuid())
+  documentId   String             @map("document_id")
+  version      Int
+  filePath     String             @map("file_path")
+  parsedText   String?            @map("parsed_text")
+  status       ExtractionStatus   @default(QUEUED)
+  errorMessage String?            @map("error_message")
+  llmPrompt    String?            @map("llm_prompt")
+  llmResponse  String?            @map("llm_response")
+  createdAt    DateTime           @default(now()) @map("created_at")
+  updatedAt    temporal.UpdatedAt @map("updated_at")
+
+  document Document         @relation(fields: [documentId], references: [id])
+  values   ExtractedValue[]
+
+  @@unique([documentId, version])
+  @@map("document_versions")
+}
+
+model ExtractedValue {
+  id            String             @id @onCreate(uuid())
+  versionId     String             @map("version_id")
+  fieldName     String             @map("field_name")
+  value         String?
+  evidence      String?
+  isGap         Boolean            @default(false) @map("is_gap")
+  gapReason     String?            @map("gap_reason")
+  status        ValueStatus        @default(PENDING)
+  carriedFromId String?            @map("carried_from_id")
+  createdAt     DateTime           @default(now()) @map("created_at")
+  updatedAt     temporal.UpdatedAt @map("updated_at")
+
+  version     DocumentVersion @relation(fields: [versionId], references: [id])
+  carriedFrom ExtractedValue? @relation("CarryOver", fields: [carriedFromId], references: [id])
+  carriedTo   ExtractedValue[] @relation("CarryOver")
+  review      Review?
+
+  @@unique([versionId, fieldName])
+  @@map("extracted_values")
+}
+
+model Review {
+  id             String       @id @onCreate(uuid())
+  valueId        String       @unique @map("value_id")
+  action         ReviewAction
+  correctedValue String?      @map("corrected_value")
+  note           String?
+  createdAt      DateTime     @default(now()) @map("created_at")
+
+  value ExtractedValue @relation(fields: [valueId], references: [id])
+
+  @@map("reviews")
+}
+
+
+
+// enums
+enum ExtractionStatus {
+  QUEUED
+  EXTRACTING
+  EXTRACTED
+  FAILED
+}
+
+enum ValueStatus {
+  PENDING
+  APPROVED
+  CORRECTED
+  CARRIED_OVER
+}
+
+enum ReviewAction {
+  APPROVED
+  CORRECTED
+}
+
+
+enum DocumentType {
+  INVOICE
+  LEASE
+  MARKET_REPORT
 }
