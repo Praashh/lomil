@@ -16,7 +16,7 @@ model DocumentVersion {
   id           String             @id @onCreate(uuid())
   documentId   String             @map("document_id")
   version      Int
-  filePath     String             @map("file_path")
+  filePath     String             @map("file_path") // it also besupabase storage path
   parsedText   String?            @map("parsed_text")
   status       ExtractionStatus   @default(QUEUED)
   errorMessage String?            @map("error_message")
