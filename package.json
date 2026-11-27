@@ -6,6 +6,7 @@
     "dev": "turbo run dev",
     "lint": "turbo run lint",
     "format": "prettier --write \"**/*.{ts,tsx,md}\"",
+    "test": "bun test tests/",
     "check-types": "turbo run check-types",
     "db:seed": "bun run --filter @repo/db db:seed"
   },
@@ -26,6 +27,7 @@
   "workspaces": [
     "apps/*",
     "packages/*",
-    "tooling/*"
+    "tooling/*",
+    "tests/*"
   ]
 }

@@ -15,7 +15,18 @@ const DocumentVersion = db.orm.public.DocumentVersion;
 const ExtractedValue = db.orm.public.ExtractedValue;
 const Document = db.orm.public.Document;
 
-function validateEvidence(field: ExtractedField, parsedText: string): ExtractedField {
+export function isEvidenceUnchanged(
+  prevEvidence: string | null | undefined,
+  nextEvidence: string | null | undefined,
+): boolean {
+  if (prevEvidence == null || nextEvidence == null) return false;
+  return (
+    prevEvidence.replace(/\s+/g, " ").toLowerCase() ===
+    nextEvidence.replace(/\s+/g, " ").toLowerCase()
+  );
+}
+
+export function validateEvidence(field: ExtractedField, parsedText: string): ExtractedField {
   if (!field.evidence || field.isGap) return field;
 
   const normalizedText = parsedText.replace(/\s+/g, " ").toLowerCase();
@@ -117,11 +128,7 @@ export async function processExtraction(data: ExtractionJobData): Promise<void> 
         const field = validateEvidence(rawField, parsedText);
         const prev = previousValues.get(field.fieldName);
 
-        const evidenceUnchanged =
-          prev?.evidence != null &&
-          field.evidence != null &&
-          prev.evidence.replace(/\s+/g, " ").toLowerCase() ===
-            field.evidence.replace(/\s+/g, " ").toLowerCase();
+        const evidenceUnchanged = isEvidenceUnchanged(prev?.evidence, field.evidence);
 
         const wasReviewed =
           prev?.status === "APPROVED" ||
