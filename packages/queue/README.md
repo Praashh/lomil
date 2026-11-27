@@ -1,15 +1,17 @@
-# queue
+# @repo/queue
 
-To install dependencies:
+Shared BullMQ extraction queue and Redis connection helpers.
+
+## Exports
+
+- `getRedisConnection` — Redis connection config/client helper
+- `EXTRACTION_QUEUE_NAME` — queue name constant
+- `getExtractionQueue` — returns the BullMQ queue instance
+- `enqueueExtraction` — enqueues a document version extraction job
+- `createExtractionWorker` — creates a BullMQ worker for extraction jobs
+
+## Scripts
 
 ```bash
-bun install
+bun run check-types
 ```
-
-To run:
-
-```bash
-bun run index.ts
-```
-
-This project was created using `bun init` in bun v1.2.15. [Bun](https://bun.sh) is a fast all-in-one JavaScript runtime.

@@ -1,15 +1,17 @@
 # backend
 
-To install dependencies:
+API Server for document uploads, versioned re-uploads, review actions, and extraction progress.
+
+## Endpoints
+
+- `GET /health` — health check
+- `/documents` — upload documents, upload new versions, fetch document details & progress
+- `/values` — approve or correct extracted values
+
+## Scripts
 
 ```bash
-bun install
+bun run dev          # start with bun --watch
+bun run start        # start server
+bun run check-types  # type-check with tsc
 ```
-
-To run:
-
-```bash
-bun run index.ts
-```
-
-This project was created using `bun init` in bun v1.2.15. [Bun](https://bun.sh) is a fast all-in-one JavaScript runtime.
