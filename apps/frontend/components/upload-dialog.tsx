@@ -1,147 +1,236 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Controller, useForm } from "react-hook-form";
-import { zodResolver } from "@hookform/resolvers/zod";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogHeader,
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { uploadDocument, type Document, type DocumentType } from "@/lib/api";
-import { uploadDocumentFormSchema } from "@repo/schemas";
-import { Upload } from "lucide-react";
-import type { z } from "zod";
+import { Upload, FileUp, X, FileText } from "lucide-react";
 
 type UploadDialogProps = {
   onUploaded?: (document: Document) => void;
 };
 
-type UploadFormValues = z.infer<typeof uploadDocumentFormSchema>;
+const DOC_TYPES: { value: DocumentType; label: string; description: string }[] = [
+  { value: "INVOICE", label: "Invoice", description: "Bills, receipts, payment requests" },
+  { value: "LEASE", label: "Lease", description: "Rental and lease agreements" },
+  { value: "MARKET_REPORT", label: "Market Report", description: "Market analysis documents" },
+];
+
+function FileDropzone({
+  file,
+  onFileSelect,
+  onClear,
+  error,
+}: {
+  file: File | null;
+  onFileSelect: (f: File) => void;
+  onClear: () => void;
+  error?: string;
+}) {
+  const [dragging, setDragging] = useState(false);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  const handleDrop = useCallback(
+    (e: React.DragEvent) => {
+      e.preventDefault();
+      setDragging(false);
+      const dropped = e.dataTransfer.files[0];
+      if (dropped && dropped.type === "application/pdf") {
+        onFileSelect(dropped);
+      }
+    },
+    [onFileSelect],
+  );
+
+  function handleChange(e: React.ChangeEvent<HTMLInputElement>) {
+    const selected = e.target.files?.[0];
+    if (selected) onFileSelect(selected);
+  }
+
+  if (file) {
+    return (
+      <div className="flex items-center gap-3 rounded-lg border border-[#4a5a3a]/30 bg-[#4a5a3a]/5 px-4 py-3">
+        <FileText className="size-5 shrink-0 text-[#4a5a3a]" />
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-sm font-medium">{file.name}</p>
+          <p className="text-xs text-muted-foreground">
+            {(file.size / 1024).toFixed(0)} KB
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={onClear}
+          className="rounded-full p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+        >
+          <X className="size-4" />
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <div>
+      <div
+        onDragOver={(e) => {
+          e.preventDefault();
+          setDragging(true);
+        }}
+        onDragLeave={() => setDragging(false)}
+        onDrop={handleDrop}
+        onClick={() => inputRef.current?.click()}
+        className={`flex cursor-pointer flex-col items-center justify-center rounded-lg border-2 border-dashed px-6 py-8 text-center transition-colors ${
+          dragging
+            ? "border-[#4a5a3a] bg-[#4a5a3a]/5"
+            : error
+              ? "border-red-300 bg-red-50/50"
+              : "border-border hover:border-[#4a5a3a]/40 hover:bg-muted/30"
+        }`}
+      >
+        <div className="mb-3 rounded-full bg-muted p-3">
+          <FileUp className="size-5 text-muted-foreground" />
+        </div>
+        <p className="text-sm font-medium">
+          Drop your PDF here, or{" "}
+          <span className="text-[#4a5a3a] underline underline-offset-2">
+            browse
+          </span>
+        </p>
+        <p className="mt-1 text-xs text-muted-foreground">PDF files only</p>
+        <input
+          ref={inputRef}
+          type="file"
+          accept=".pdf,application/pdf"
+          onChange={handleChange}
+          className="hidden"
+        />
+      </div>
+      {error && <p className="mt-1.5 text-xs text-red-500">{error}</p>}
+    </div>
+  );
+}
 
 function UploadDocumentForm({
   onSuccess,
 }: {
   onSuccess: (document: Document) => void;
 }) {
-  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [title, setTitle] = useState("");
+  const [type, setType] = useState<DocumentType>("INVOICE");
+  const [file, setFile] = useState<File | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [fileError, setFileError] = useState<string | null>(null);
 
-  const {
-    register,
-    control,
-    handleSubmit,
-    reset,
-    formState: { errors, isSubmitting, isValid },
-  } = useForm<UploadFormValues>({
-    resolver: zodResolver(uploadDocumentFormSchema),
-    defaultValues: {
-      title: "",
-      type: "INVOICE",
-      file: undefined,
-    },
-    mode: "onChange",
-  });
+  function handleFileSelect(f: File) {
+    if (f.type !== "application/pdf") {
+      setFileError("Only PDF files are accepted");
+      return;
+    }
+    setFile(f);
+    setFileError(null);
+    // Auto-fill title from filename if empty
+    if (!title.trim()) {
+      const name = f.name.replace(/\.pdf$/i, "").replace(/[-_]/g, " ");
+      setTitle(name);
+    }
+  }
 
-  async function onSubmit(values: UploadFormValues) {
-    const selectedFile = (values.file as unknown as FileList)?.[0];
-    const trimmedTitle = values.title.trim();
-    if (!selectedFile || !trimmedTitle) return;
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!file) {
+      setFileError("Please select a PDF file");
+      return;
+    }
+    if (!title.trim()) return;
 
-    setSubmitError(null);
+    setSubmitting(true);
+    setError(null);
     try {
-      const { document, version } = await uploadDocument(
-        selectedFile,
-        trimmedTitle,
-        values.type,
-      );
+      const { document, version } = await uploadDocument(file, title.trim(), type);
       onSuccess({
         ...document,
         versions: [{ ...version, values: version.values ?? [] }],
       });
-      reset();
     } catch (err) {
-      setSubmitError(
-        err instanceof Error ? err.message : "Failed to upload document",
-      );
+      setError(err instanceof Error ? err.message : "Upload failed");
+    } finally {
+      setSubmitting(false);
     }
   }
 
   return (
-    <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
-      <div className="space-y-2">
-        <Label htmlFor="title">Title</Label>
-        <Input
-          id="title"
-          placeholder="e.g. Invoice #1234"
-          aria-invalid={errors.title ? true : undefined}
-          {...register("title")}
-          required
-        />
-        {errors.title?.message && (
-          <p className="text-xs text-destructive">{errors.title.message}</p>
-        )}
-      </div>
-      <div className="space-y-2">
-        <Label htmlFor="type">Document Type</Label>
-        <Controller
-          control={control}
-          name="type"
-          render={({ field }) => (
-            <Select
-              value={field.value}
-              onValueChange={(v) => {
-                if (v) field.onChange(v as DocumentType);
-              }}
+    <form onSubmit={handleSubmit} className="space-y-5">
+      <div>
+        <label className="mb-2 block text-sm font-medium">Document type</label>
+        <div className="grid grid-cols-3 gap-2">
+          {DOC_TYPES.map((dt) => (
+            <button
+              key={dt.value}
+              type="button"
+              onClick={() => setType(dt.value)}
+              className={`rounded-lg border px-3 py-2.5 text-left transition-colors ${
+                type === dt.value
+                  ? "border-[#4a5a3a] bg-[#4a5a3a]/5 ring-1 ring-[#4a5a3a]"
+                  : "border-border hover:border-[#4a5a3a]/40"
+              }`}
             >
-              <SelectTrigger id="type" onBlur={field.onBlur}>
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="INVOICE">Invoice</SelectItem>
-                <SelectItem value="LEASE">Lease</SelectItem>
-                <SelectItem value="MARKET_REPORT">Market Report</SelectItem>
-              </SelectContent>
-            </Select>
-          )}
+              <p className="text-sm font-medium">{dt.label}</p>
+              <p className="mt-0.5 text-[11px] leading-tight text-muted-foreground">
+                {dt.description}
+              </p>
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div>
+        <label className="mb-2 block text-sm font-medium">PDF file</label>
+        <FileDropzone
+          file={file}
+          onFileSelect={handleFileSelect}
+          onClear={() => {
+            setFile(null);
+            setFileError(null);
+          }}
+          error={fileError ?? undefined}
         />
       </div>
-      <div className="space-y-2">
-        <Label htmlFor="file">PDF File</Label>
-        <Input
-          id="file"
-          type="file"
-          accept=".pdf"
-          aria-invalid={errors.file ? true : undefined}
-          {...register("file")}
+
+      <div>
+        <label htmlFor="upload-title" className="mb-2 block text-sm font-medium">
+          Title
+        </label>
+        <input
+          id="upload-title"
+          value={title}
+          onChange={(e) => setTitle(e.target.value)}
+          placeholder="e.g. Invoice #1234"
           required
+          className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm outline-none transition-colors focus:border-[#4a5a3a] focus:ring-1 focus:ring-[#4a5a3a]"
         />
-        {errors.file?.message && (
-          <p className="text-xs text-destructive">{errors.file.message}</p>
-        )}
       </div>
-      {submitError && (
-        <p className="text-sm text-destructive">{submitError}</p>
+
+      {error && (
+        <p className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-600">
+          {error}
+        </p>
       )}
-      <Button
+
+      <button
         type="submit"
-        disabled={isSubmitting || !isValid}
-        className="w-full"
+        disabled={submitting || !file || !title.trim()}
+        className="w-full rounded-lg bg-[#4a5a3a] py-2.5 text-sm font-medium text-white transition-colors hover:bg-[#5c6e48] disabled:opacity-50"
       >
-        {isSubmitting ? "Uploading..." : "Upload"}
-      </Button>
+        {submitting ? "Uploading..." : "Upload document"}
+      </button>
     </form>
   );
 }
@@ -158,13 +247,16 @@ export function UploadDialog({ onUploaded }: UploadDialogProps) {
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger render={<Button />}>
-        <Upload className="size-4" data-icon="inline-start" />
-        Upload Document
+      <DialogTrigger render={<Button variant="outline" className="gap-1.5" />}>
+        <Upload className="size-4" />
+        Upload PDF
       </DialogTrigger>
-      <DialogContent>
+      <DialogContent className="sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>Upload Document</DialogTitle>
+          <DialogTitle>Upload document</DialogTitle>
+          <DialogDescription>
+            Upload a PDF to extract structured fields for review.
+          </DialogDescription>
         </DialogHeader>
         <UploadDocumentForm onSuccess={handleSuccess} />
       </DialogContent>

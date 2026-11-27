@@ -1,159 +1,74 @@
-# Turborepo starter
+# Lomil - Document Extraction & Review System
 
-This Turborepo starter is maintained by the Turborepo core team.
+A document extraction and human review system. PDFs go in, an LLM extracts structured fields, a reviewer approves or corrects each value via a web UI. When a revised document arrives, already-reviewed values carry over if their evidence hasn't changed.
 
-## Using this example
+## Quick Start
 
-Run the following command:
+### Prerequisites
 
-```sh
-npx create-turbo@latest
+- [Docker](https://docs.docker.com/get-docker/) and Docker Compose
+- A [Google Gemini API key](https://aistudio.google.com/apikey) (free, no credit card)
+- [Supabase](https://supabase.com) project (free tier — used for Postgres and file storage)
+
+### 1. Set environment variables
+
+Create a `.env` file at the repo root:
+
+```env
+GEMINI_API_KEY=your-gemini-api-key
+SUPABASE_URL=https://your-project.supabase.co
+SUPABASE_PUBLISHABLE_KEY=your-publishable-key
+SUPABASE_STORAGE_BUCKET=assets
 ```
 
-## What's inside?
-
-This Turborepo includes the following packages/apps:
-
-### Apps and Packages
-
-- `docs`: a [Next.js](https://nextjs.org/) app
-- `web`: another [Next.js](https://nextjs.org/) app
-- `@repo/ui`: a stub React component library shared by both `web` and `docs` applications
-- `@repo/eslint-config`: `eslint` configurations (includes `@next/eslint-plugin-next` and `eslint-config-prettier`)
-- `@repo/typescript-config`: `tsconfig.json`s used throughout the monorepo
-
-Each package/app is 100% [TypeScript](https://www.typescriptlang.org/).
-
-### Utilities
-
-This Turborepo has some additional tools already setup for you:
-
-- [TypeScript](https://www.typescriptlang.org/) for static type checking
-- [ESLint](https://eslint.org/) for code linting
-- [Prettier](https://prettier.io) for code formatting
-
-### Build
-
-To build all apps and packages, run the following command:
-
-With [global `turbo`](https://turborepo.dev/docs/getting-started/installation#global-installation) installed (recommended):
+### 2. Start everything
 
 ```sh
-cd my-turborepo
-turbo build
+docker compose up
 ```
 
-Without global `turbo`, use your package manager:
+This runs migrations, seeds 3 sample documents (v1 only), and starts all services.
+
+### 3. Open the app
+
+- **Frontend:** http://localhost:3000
+- **API:** http://localhost:3001
+
+### What to click first
+
+1. Open http://localhost:3000 — you'll see 3 seeded documents (invoice, lease, market report)
+2. Documents will show as "Extracting" while the LLM processes them
+3. Once extracted, click a document to see its values with evidence quotes
+4. Approve or correct each value
+5. Upload `fixtures/documents/invoice-001.v2.pdf` as a new version on the invoice — 3 fields carry over, 2 need re-review
+
+### Local development (without Docker)
 
 ```sh
-cd my-turborepo
-npx turbo build
-bun exec turbo build
-bun exec turbo build
+bun install
+bun run dev        # starts all apps in parallel via Turborepo
+bun run db:seed    # seeds the 3 fixture documents
 ```
 
-You can build a specific package by using a [filter](https://turborepo.dev/docs/crafting-your-repository/running-tasks#using-filters):
+Requires local Postgres on port 5432, Redis on port 6379, and env vars set in each app's `.env`.
 
-With [global `turbo`](https://turborepo.dev/docs/getting-started/installation#global-installation) installed:
+---
 
-```sh
-turbo build --filter=docs
-```
 
-Without global `turbo`:
+## Tech Stack
 
-```sh
-npx turbo build --filter=docs
-bun exec turbo build --filter=docs
-bun exec turbo build --filter=docs
-```
+| Layer | Technology |
+|---|---|
+| Runtime | Bun 1.2 |
+| Monorepo | Turborepo |
+| API | Express 5, TypeScript |
+| Worker | BullMQ 6 |
+| Database | PostgreSQL 17, Prisma 8 |
+| Queue | Redis 7, BullMQ |
+| Storage | Supabase Storage |
+| LLM | Google Gemini (gemini-2.5-flash) |
+| Frontend | Next.js 16, React 19, Tailwind CSS 4, shadcn/ui |
+| Validation | Zod (shared schemas) |
+| PDF Parsing | pdf-parse |
 
-### Develop
-
-To develop all apps and packages, run the following command:
-
-With [global `turbo`](https://turborepo.dev/docs/getting-started/installation#global-installation) installed (recommended):
-
-```sh
-cd my-turborepo
-turbo dev
-```
-
-Without global `turbo`, use your package manager:
-
-```sh
-cd my-turborepo
-npx turbo dev
-bun exec turbo dev
-bun exec turbo dev
-```
-
-You can develop a specific package by using a [filter](https://turborepo.dev/docs/crafting-your-repository/running-tasks#using-filters):
-
-With [global `turbo`](https://turborepo.dev/docs/getting-started/installation#global-installation) installed:
-
-```sh
-turbo dev --filter=web
-```
-
-Without global `turbo`:
-
-```sh
-npx turbo dev --filter=web
-bun exec turbo dev --filter=web
-bun exec turbo dev --filter=web
-```
-
-### Remote Caching
-
-> [!TIP]
-> Vercel Remote Cache is free for all plans. Get started today at [vercel.com](https://vercel.com/signup?utm_source=remote-cache-sdk&utm_campaign=free_remote_cache).
-
-Turborepo can use a technique known as [Remote Caching](https://turborepo.dev/docs/core-concepts/remote-caching) to share cache artifacts across machines, enabling you to share build caches with your team and CI/CD pipelines.
-
-By default, Turborepo will cache locally. To enable Remote Caching you will need an account with Vercel. If you don't have an account you can [create one](https://vercel.com/signup?utm_source=turborepo-examples), then enter the following commands:
-
-With [global `turbo`](https://turborepo.dev/docs/getting-started/installation#global-installation) installed (recommended):
-
-```sh
-cd my-turborepo
-turbo login
-```
-
-Without global `turbo`, use your package manager:
-
-```sh
-cd my-turborepo
-npx turbo login
-bun exec turbo login
-bun exec turbo login
-```
-
-This will authenticate the Turborepo CLI with your [Vercel account](https://vercel.com/docs/concepts/personal-accounts/overview).
-
-Next, you can link your Turborepo to your Remote Cache by running the following command from the root of your Turborepo:
-
-With [global `turbo`](https://turborepo.dev/docs/getting-started/installation#global-installation) installed:
-
-```sh
-turbo link
-```
-
-Without global `turbo`:
-
-```sh
-npx turbo link
-bun exec turbo link
-bun exec turbo link
-```
-
-## Useful Links
-
-Learn more about the power of Turborepo:
-
-- [Tasks](https://turborepo.dev/docs/crafting-your-repository/running-tasks)
-- [Caching](https://turborepo.dev/docs/crafting-your-repository/caching)
-- [Remote Caching](https://turborepo.dev/docs/core-concepts/remote-caching)
-- [Filtering](https://turborepo.dev/docs/crafting-your-repository/running-tasks#using-filters)
-- [Configuration Options](https://turborepo.dev/docs/reference/configuration)
-- [CLI Usage](https://turborepo.dev/docs/reference/command-line-reference)
+---

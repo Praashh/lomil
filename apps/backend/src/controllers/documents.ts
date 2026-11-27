@@ -1,7 +1,7 @@
 import type { Request, Response, NextFunction } from "express";
 import crypto from "crypto";
 import { db } from "@repo/db";
-import { buildDocumentStoragePath, uploadFile } from "@repo/storage";
+import { buildDocumentStoragePath, uploadFile, downloadFile } from "@repo/storage";
 import { enqueueExtraction } from "@repo/queue";
 import { logger } from "../lib/logger";
 import {
@@ -149,6 +149,46 @@ export async function createVersion(req: Request, res: Response, next: NextFunct
     });
 
     res.status(201).json({ document: doc, version });
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function getPdf(req: Request, res: Response, next: NextFunction) {
+  try {
+    const { id } = (res.locals.validatedParams ?? req.params) as { id: string };
+    const { version: requestedVersion } = (res.locals.validatedQuery ?? req.query) as { version?: number };
+
+    const doc = await Document.where({ id }).first();
+    if (!doc) {
+      res.status(404).json({ error: "document not found" });
+      return;
+    }
+
+    let targetVersion;
+    if (requestedVersion !== undefined) {
+      targetVersion = await DocumentVersion
+        .where({ documentId: doc.id, version: requestedVersion })
+        .first();
+    } else {
+      targetVersion = await DocumentVersion
+        .where({ documentId: doc.id })
+        .orderBy((dv) => dv.version.desc())
+        .first();
+    }
+
+    if (!targetVersion) {
+      res.status(404).json({ error: "document version not found" });
+      return;
+    }
+
+    const buffer = await downloadFile(targetVersion.filePath);
+    const fileName = targetVersion.filePath.split("/").pop() ?? "document.pdf";
+
+    res.setHeader("Content-Type", "application/pdf");
+    res.setHeader("Content-Disposition", `inline; filename="${fileName}"`);
+    res.setHeader("Content-Length", buffer.length);
+    res.send(buffer);
   } catch (err) {
     next(err);
   }

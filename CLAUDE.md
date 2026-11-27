@@ -187,15 +187,6 @@ Seed only version 1 of each document. Invoice v2 is used to exercise re-extracti
 
 ---
 
-## Stress Tests They Will Run
-1. `docker compose restart` mid-extraction
-2. `redis-cli FLUSHALL` then restart the stack
-3. Upload invoice v2 — verify only 2 fields need re-review
-4. Upload same version twice — verify no duplicates
-5. Trigger extraction failure — verify `failed` state + retryability
-
----
-
 ## Key Principles
 - Postgres is truth, Redis is ephemeral coordination
 - Every design choice is evaluated — be deliberate
