@@ -31,7 +31,7 @@
     "db:migrate": "prisma db migrate",
     "db:deploy": "prisma db migrate --no-advance-ref",
     "db:verify": "prisma db verify",
-    "db:seed": "bun run src/seed.ts",
+    "db:seed": "bun --env-file=../../.env run src/seed.ts",
     "check-types": "tsc --noEmit"
   }
 }

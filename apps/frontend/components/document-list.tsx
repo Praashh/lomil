@@ -4,6 +4,7 @@ import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ExtractionStatusBadge } from "@/components/status-badge";
+import { UploadDialog } from "@/components/upload-dialog";
 import { type Document, type Progress } from "@/lib/api";
 import { FileText, ArrowRight, Play, Eye } from "lucide-react";
 
@@ -182,25 +183,65 @@ export function DocumentListSkeleton() {
 
 type DocumentListProps = {
   documents: Document[];
+  totalDocuments: number;
   progressMap: Map<string, Progress>;
   loading: boolean;
   error: string | null;
+  onUploaded?: (doc: Document) => void;
+  onResetFilter?: () => void;
 };
 
-export function DocumentList({ documents, progressMap, loading, error }: DocumentListProps) {
+export function DocumentList({
+  documents,
+  totalDocuments,
+  progressMap,
+  loading,
+  error,
+  onUploaded,
+  onResetFilter,
+}: DocumentListProps) {
   if (loading) {
     return <DocumentListSkeleton />;
   }
 
   if (error) {
-    return <p className="text-center text-red-500">Error: {error}</p>;
+    return (
+      <div className="rounded-xl border border-red-200 bg-red-50/50 py-12 text-center text-sm text-red-600">
+        Error: {error}
+      </div>
+    );
   }
 
   if (documents.length === 0) {
+    if (totalDocuments === 0) {
+      return (
+        <div className="rounded-xl border border-dashed border-border py-16 text-center text-muted-foreground">
+          <FileText className="mx-auto size-12 opacity-30" />
+          <p className="mt-4 text-sm font-medium text-foreground">
+            No documents uploaded yet
+          </p>
+          <p className="mt-1 text-sm">
+            Upload a PDF to extract structured fields for review.
+          </p>
+          <div className="mt-5 flex justify-center">
+            <UploadDialog onUploaded={onUploaded} />
+          </div>
+        </div>
+      );
+    }
+
     return (
       <div className="rounded-xl border border-dashed border-border py-16 text-center text-muted-foreground">
         <FileText className="mx-auto size-12 opacity-30" />
         <p className="mt-4">No documents match this filter.</p>
+        {onResetFilter && (
+          <button
+            onClick={onResetFilter}
+            className="mt-3 text-sm font-medium text-[#4a5a3a] underline underline-offset-2 hover:text-[#5c6e48]"
+          >
+            Show all documents
+          </button>
+        )}
       </div>
     );
   }

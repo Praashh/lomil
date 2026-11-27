@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { DocumentList } from "@/components/document-list";
 import { UploadDialog } from "@/components/upload-dialog";
+import { Skeleton } from "@/components/ui/skeleton";
 import {
   fetchDocuments,
   fetchProgress,
@@ -79,9 +80,11 @@ function BlockBar({ stats }: { stats: AggregateStats }) {
 function ReviewQueueHeader({
   stats,
   docCount,
+  loading,
 }: {
   stats: AggregateStats;
   docCount: number;
+  loading: boolean;
 }) {
   return (
     <div className="mb-10">
@@ -89,54 +92,110 @@ function ReviewQueueHeader({
         Review Queue
       </p>
 
-      <div className="flex items-start justify-between gap-8">
+      {loading ? (
+        <div className="flex items-start justify-between gap-8">
+          <div className="space-y-3">
+            <Skeleton className="h-12 w-72 rounded-lg" />
+            <Skeleton className="h-4 w-56" />
+          </div>
+          <div className="hidden shrink-0 space-y-3 sm:block">
+            <div className="flex items-center gap-6">
+              <div className="space-y-1.5 text-center">
+                <Skeleton className="mx-auto h-8 w-14" />
+                <Skeleton className="mx-auto h-3 w-12" />
+              </div>
+              <div className="space-y-1.5 text-center">
+                <Skeleton className="mx-auto h-8 w-10" />
+                <Skeleton className="mx-auto h-3 w-16" />
+              </div>
+            </div>
+            <Skeleton className="h-4 w-44 rounded-sm" />
+          </div>
+        </div>
+      ) : docCount === 0 ? (
         <div>
           <h1 className="text-5xl tracking-tight" style={{ fontFamily: "var(--font-serif)" }}>
-            {stats.pending > 0 ? (
-              <>
-                <span className="font-normal">{stats.pending} fields</span>{" "}
-                <span className="italic">waiting</span>
-              </>
-            ) : (
-              <span className="italic">All caught up</span>
-            )}
+            <span className="italic">No documents yet</span>
           </h1>
           <p className="mt-2 max-w-md text-sm leading-relaxed text-muted-foreground">
-            Across {docCount} document{docCount !== 1 ? "s" : ""}.
-            {stats.carriedOver > 0 &&
-              " Values whose evidence didn\u2019t change between versions were carried over you only see what\u2019s new."}
+            Upload a PDF to start extracting and reviewing fields.
           </p>
         </div>
-
-        <div className="hidden shrink-0 sm:block">
-          <div className="flex items-start divide-x divide-border">
-            <div className="px-5 text-center first:pl-0">
-              <p className="text-3xl font-bold">{stats.reviewedPct}%</p>
-              <p className="mt-0.5 text-xs text-muted-foreground">reviewed</p>
-            </div>
-            {stats.carriedOver > 0 && (
-              <div className="px-5 text-center">
-                <p className="text-3xl font-bold text-[#4a5a3a]">
-                  {stats.carriedOver}
-                </p>
-                <p className="mt-0.5 text-xs text-muted-foreground">
-                  carried over
-                </p>
-              </div>
-            )}
-            {stats.corrected > 0 && (
-              <div className="px-5 text-center">
-                <p className="text-3xl font-bold text-[#4a5a3a]">
-                  {stats.corrected}
-                </p>
-                <p className="mt-0.5 text-xs text-muted-foreground">
-                  corrected
-                </p>
-              </div>
-            )}
+      ) : (
+        <div className="flex items-start justify-between gap-8">
+          <div>
+            <h1 className="text-5xl tracking-tight" style={{ fontFamily: "var(--font-serif)" }}>
+              {stats.pending > 0 ? (
+                <>
+                  <span className="font-normal">{stats.pending} fields</span>{" "}
+                  <span className="italic">waiting</span>
+                </>
+              ) : (
+                <span className="italic">All caught up</span>
+              )}
+            </h1>
+            <p className="mt-2 max-w-md text-sm leading-relaxed text-muted-foreground">
+              Across {docCount} document{docCount !== 1 ? "s" : ""}.
+              {stats.carriedOver > 0 &&
+                " Values whose evidence didn\u2019t change between versions were carried over you only see what\u2019s new."}
+            </p>
           </div>
-          <div className="mt-3">
-            <BlockBar stats={stats} />
+
+          <div className="hidden shrink-0 sm:block">
+            <div className="flex items-start divide-x divide-border">
+              <div className="px-5 text-center first:pl-0">
+                <p className="text-3xl font-bold">{stats.reviewedPct}%</p>
+                <p className="mt-0.5 text-xs text-muted-foreground">reviewed</p>
+              </div>
+              {stats.carriedOver > 0 && (
+                <div className="px-5 text-center">
+                  <p className="text-3xl font-bold text-[#4a5a3a]">
+                    {stats.carriedOver}
+                  </p>
+                  <p className="mt-0.5 text-xs text-muted-foreground">
+                    carried over
+                  </p>
+                </div>
+              )}
+              {stats.corrected > 0 && (
+                <div className="px-5 text-center">
+                  <p className="text-3xl font-bold text-[#4a5a3a]">
+                    {stats.corrected}
+                  </p>
+                  <p className="mt-0.5 text-xs text-muted-foreground">
+                    corrected
+                  </p>
+                </div>
+              )}
+            </div>
+            <div className="mt-3">
+              <BlockBar stats={stats} />
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function UpNextCardSkeleton() {
+  return (
+    <div className="mb-10 overflow-hidden rounded-2xl border border-border bg-card">
+      <div className="flex">
+        <div className="hidden w-44 items-center justify-center bg-[#eae5df] p-6 sm:flex">
+          <Skeleton className="h-32 w-28 rounded-lg bg-white/70" />
+        </div>
+        <div className="flex-1 p-6">
+          <Skeleton className="mb-2 h-3 w-36" />
+          <Skeleton className="h-6 w-56" />
+          <Skeleton className="mt-2 h-4 w-40" />
+          <div className="mt-4 flex flex-wrap gap-2">
+            <Skeleton className="h-8 w-28 rounded-lg" />
+            <Skeleton className="h-8 w-32 rounded-lg" />
+            <Skeleton className="h-8 w-24 rounded-lg" />
+          </div>
+          <div className="mt-5 flex items-center gap-3">
+            <Skeleton className="h-9 w-36 rounded-full" />
           </div>
         </div>
       </div>
@@ -239,12 +298,21 @@ function UpNextCard({
 
 type FilterTab = "all" | "needs_review" | "complete";
 
-export function DocumentsView() {
-  const [documents, setDocuments] = useState<Document[]>([]);
+type DocumentsViewProps = {
+  initialDocuments?: Document[];
+  initialProgress?: [string, Progress][];
+};
+
+export function DocumentsView({
+  initialDocuments,
+  initialProgress,
+}: DocumentsViewProps) {
+  const hasInitialData = initialDocuments !== undefined;
+  const [documents, setDocuments] = useState<Document[]>(initialDocuments ?? []);
   const [progressMap, setProgressMap] = useState<Map<string, Progress>>(
-    new Map(),
+    () => new Map(initialProgress ?? []),
   );
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!hasInitialData);
   const [error, setError] = useState<string | null>(null);
   const [activeFilter, setActiveFilter] = useState<FilterTab>("all");
 
@@ -277,8 +345,9 @@ export function DocumentsView() {
   }, []);
 
   useEffect(() => {
+    if (hasInitialData) return;
     refreshDocuments().finally(() => setLoading(false));
-  }, [refreshDocuments]);
+  }, [hasInitialData, refreshDocuments]);
 
   const hasActiveExtraction = documents.some((doc) => {
     const status = doc.versions[0]?.status;
@@ -351,24 +420,30 @@ export function DocumentsView() {
     return p && p.pending === 0 && p.total > 0;
   }).length;
 
-  const tabs: { key: FilterTab; label: string }[] = [
-    { key: "all", label: `All ${documents.length}` },
-    { key: "needs_review", label: `Needs review ${needsReviewCount}` },
-    { key: "complete", label: `Complete ${completeCount}` },
+  const tabs: { key: FilterTab; label: string; count: number }[] = [
+    { key: "all", label: "All", count: documents.length },
+    { key: "needs_review", label: "Needs review", count: needsReviewCount },
+    { key: "complete", label: "Complete", count: completeCount },
   ];
 
   return (
     <>
-      {!loading && documents.length > 0 && (
-        <ReviewQueueHeader stats={stats} docCount={documents.length} />
-      )}
+      <ReviewQueueHeader
+        stats={stats}
+        docCount={documents.length}
+        loading={loading}
+      />
 
-      {!loading && upNextDoc && (
-        <UpNextCard
-          doc={upNextDoc}
-          progress={progressMap.get(upNextDoc.id) ?? null}
-          onUploaded={handleUploaded}
-        />
+      {loading ? (
+        <UpNextCardSkeleton />
+      ) : (
+        upNextDoc && (
+          <UpNextCard
+            doc={upNextDoc}
+            progress={progressMap.get(upNextDoc.id) ?? null}
+            onUploaded={handleUploaded}
+          />
+        )
       )}
 
       <div className="mb-5 flex items-center gap-1">
@@ -376,21 +451,29 @@ export function DocumentsView() {
           <button
             key={tab.key}
             onClick={() => setActiveFilter(tab.key)}
-            className={`rounded-full px-4 py-1.5 text-sm font-medium transition-colors ${activeFilter === tab.key
+            className={`inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-sm font-medium transition-colors ${activeFilter === tab.key
               ? "bg-foreground text-background"
               : "text-muted-foreground hover:text-foreground"
               }`}
           >
-            {tab.label}
+            <span>{tab.label}</span>
+            {loading ? (
+              <Skeleton className="inline-block h-3.5 w-4 rounded opacity-50" />
+            ) : (
+              <span>{tab.count}</span>
+            )}
           </button>
         ))}
       </div>
 
       <DocumentList
         documents={filteredDocs}
+        totalDocuments={documents.length}
         progressMap={progressMap}
         loading={loading}
         error={error}
+        onUploaded={handleUploaded}
+        onResetFilter={() => setActiveFilter("all")}
       />
     </>
   );

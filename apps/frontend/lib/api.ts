@@ -1,4 +1,9 @@
-const API_URL = process.env.NEXT_PUBLIC_API_URL as string;
+function getApiUrl(): string {
+  if (typeof window === "undefined") {
+    return process.env["API_URL"] || (process.env.NEXT_PUBLIC_API_URL as string);
+  }
+  return process.env.NEXT_PUBLIC_API_URL as string;
+}
 
 export type DocumentType = "INVOICE" | "LEASE" | "MARKET_REPORT";
 export type ExtractionStatus = "QUEUED" | "EXTRACTING" | "EXTRACTED" | "FAILED";
@@ -67,7 +72,7 @@ async function parseErrorMessage(res: Response, fallback: string): Promise<strin
 }
 
 export async function fetchDocuments(): Promise<Document[]> {
-  const res = await fetch(`${API_URL}/documents`, { cache: "no-store" });
+  const res = await fetch(`${getApiUrl()}/documents`, { cache: "no-store" });
   if (!res.ok) {
     const msg = await parseErrorMessage(res, "Failed to fetch documents");
     throw new Error(msg);
@@ -76,7 +81,7 @@ export async function fetchDocuments(): Promise<Document[]> {
 }
 
 export async function fetchDocument(id: string): Promise<Document> {
-  const res = await fetch(`${API_URL}/documents/${id}`, { cache: "no-store" });
+  const res = await fetch(`${getApiUrl()}/documents/${id}`, { cache: "no-store" });
   if (!res.ok) {
     const msg = await parseErrorMessage(res, "Failed to fetch document");
     throw new Error(msg);
@@ -86,7 +91,7 @@ export async function fetchDocument(id: string): Promise<Document> {
 
 export async function fetchProgress(id: string, version?: number): Promise<Progress> {
   const query = version !== undefined ? `?version=${version}` : "";
-  const res = await fetch(`${API_URL}/documents/${id}/progress${query}`, { cache: "no-store" });
+  const res = await fetch(`${getApiUrl()}/documents/${id}/progress${query}`, { cache: "no-store" });
   if (!res.ok) {
     const msg = await parseErrorMessage(res, "Failed to fetch progress");
     throw new Error(msg);
@@ -104,7 +109,7 @@ export async function uploadDocument(
   form.append("title", title);
   form.append("type", type);
 
-  const res = await fetch(`${API_URL}/documents`, {
+  const res = await fetch(`${getApiUrl()}/documents`, {
     method: "POST",
     body: form,
   });
@@ -122,7 +127,7 @@ export async function uploadVersion(
   const form = new FormData();
   form.append("file", file);
 
-  const res = await fetch(`${API_URL}/documents/${documentId}/versions`, {
+  const res = await fetch(`${getApiUrl()}/documents/${documentId}/versions`, {
     method: "POST",
     body: form,
   });
@@ -139,7 +144,7 @@ export async function reviewValue(
   correctedValue?: string,
   note?: string,
 ): Promise<{ review: Review; value: ExtractedValue }> {
-  const res = await fetch(`${API_URL}/values/${valueId}/review`, {
+  const res = await fetch(`${getApiUrl()}/values/${valueId}/review`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ action, correctedValue, note }),
@@ -154,7 +159,7 @@ export async function reviewValue(
 export async function deleteReview(
   valueId: string,
 ): Promise<{ value: ExtractedValue }> {
-  const res = await fetch(`${API_URL}/values/${valueId}/review`, {
+  const res = await fetch(`${getApiUrl()}/values/${valueId}/review`, {
     method: "DELETE",
   });
   if (!res.ok) {
