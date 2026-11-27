@@ -1,8 +1,10 @@
-FROM oven/bun:1.2 AS base
+FROM oven/bun:1.2.15 AS base
 WORKDIR /app
 
 FROM base AS deps
 COPY package.json bun.lock ./
+COPY apps/backend/package.json ./apps/backend/
+COPY apps/frontend/package.json ./apps/frontend/
 COPY apps/worker/package.json ./apps/worker/
 COPY packages/db/package.json ./packages/db/
 COPY packages/queue/package.json ./packages/queue/

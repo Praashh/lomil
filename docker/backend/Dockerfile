@@ -1,10 +1,12 @@
-FROM oven/bun:1.2 AS base
+FROM oven/bun:1.2.15 AS base
 WORKDIR /app
 
 
 FROM base AS deps
 COPY package.json bun.lock ./
 COPY apps/backend/package.json ./apps/backend/
+COPY apps/frontend/package.json ./apps/frontend/
+COPY apps/worker/package.json ./apps/worker/
 COPY packages/db/package.json ./packages/db/
 COPY packages/queue/package.json ./packages/queue/
 COPY packages/storage/package.json ./packages/storage/
@@ -12,7 +14,7 @@ COPY packages/logger/package.json ./packages/logger/
 COPY packages/schemas/package.json ./packages/schemas/
 COPY tooling/typescript-config/package.json ./tooling/typescript-config/
 COPY tooling/eslint-config/package.json ./tooling/eslint-config/
-RUN bun install --frozen-lockfile --production
+RUN bun install --frozen-lockfile
 
 
 FROM base AS runner
